@@ -22,7 +22,7 @@ It checks the ROM, builds `zelda3_assets.dat` from it on the device (a C port
 of the upstream `restool.py`, byte-identical output), stores that file in the
 app's data folder and deletes its temporary copy of the ROM.
 
-Alternatively copy the `.sfc` into `Android/data/com.dishii.zelda3/files/`
+Alternatively copy the `.sfc` into `Android/data/com.cixerxix.z3randomizer/files/`
 yourself; it is picked up on the next start.
 
 Note: the zelda3 engine itself is the upstream reverse-engineered C source, which
@@ -35,10 +35,10 @@ as in the public snesrev/zelda3 repository.
 * The map button opens an item tracker instead of the world map (L/R switch
   between Light World, Dark World and the dungeon list).
 * Hint tiles give alttpr-style hints.
-* A spoiler log for each seed is written to `Android/data/com.dishii.zelda3/files/spoilers/`.
+* A spoiler log for each seed is written to `Android/data/com.cixerxix.z3randomizer/files/spoilers/`.
 * The seed of each randomizer file is shown on the file select screen.
 
-## Settings (`Android/data/com.dishii.zelda3/files/zelda3.ini`)
+## Settings (`Android/data/com.cixerxix.z3randomizer/files/zelda3.ini`)
 
 ```ini
 [Randomizer]

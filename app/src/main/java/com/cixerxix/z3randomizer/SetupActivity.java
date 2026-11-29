@@ -1,4 +1,4 @@
-package com.dishii.zelda3;
+package com.cixerxix.z3randomizer;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -120,7 +120,7 @@ public class SetupActivity extends Activity {
             startActivityForResult(intent, kPickRom);
         } catch (Exception e) {
             status.setText("No file picker available. Copy the ROM (.sfc) into\n" +
-                    "Android/data/com.dishii.zelda3/files instead.");
+                    "Android/data/com.cixerxix.z3randomizer/files instead.");
         }
     }
 

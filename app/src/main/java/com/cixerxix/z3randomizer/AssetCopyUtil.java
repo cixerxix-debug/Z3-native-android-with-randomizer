@@ -1,5 +1,5 @@
 
-package com.dishii.zelda3;
+package com.cixerxix.z3randomizer;
 
 import android.content.Context;
 import android.content.res.AssetManager;

@@ -1062,7 +1062,7 @@ static void LoadAssets() {
   if (!data) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "ROM needed",
         "Restart the app and pick your US \"A Link to the Past\" ROM, or copy it "
-        "(.sfc) into Android/data/com.dishii.zelda3/files.", NULL);
+        "(.sfc) into Android/data/com.cixerxix.z3randomizer/files.", NULL);
     exit(1);
   }
 

@@ -12,7 +12,7 @@ android {
     ndkVersion "21.4.7075529"
     defaultConfig {
         if (buildAsApplication) {
-            applicationId "com.dishii.zelda3"
+            applicationId "com.cixerxix.z3randomizer"
         }
         minSdkVersion 16
         targetSdkVersion 31

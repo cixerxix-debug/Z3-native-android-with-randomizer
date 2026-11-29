@@ -1,5 +1,5 @@
 
-package com.dishii.zelda3;
+package com.cixerxix.z3randomizer;
 import org.libsdl.app.SDLActivity;
 import android.os.Bundle;
 import android.os.Environment;
