@@ -30,10 +30,24 @@ android {
             // }
         }
     }
+    // Official releases are signed with a private key configured outside the
+    // repo (Z3_RELEASE_* in ~/.gradle/gradle.properties). Without it, release
+    // builds fall back to the debug key so anyone can still build the app.
+    def hasReleaseKey = project.hasProperty('Z3_RELEASE_STORE_FILE')
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(Z3_RELEASE_STORE_FILE)
+                storePassword Z3_RELEASE_STORE_PASSWORD
+                keyAlias Z3_RELEASE_KEY_ALIAS
+                keyPassword Z3_RELEASE_KEY_PASSWORD
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
