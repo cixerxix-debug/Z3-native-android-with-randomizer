@@ -8,6 +8,7 @@
 #include "snes/snes_regs.h"
 #include "snes/dma.h"
 #include "spc_player.h"
+#include "rando.h"
 #include "util.h"
 #include <SDL.h>
 #include "audio.h"
@@ -759,8 +760,12 @@ bool ZeldaRunFrame(int inputs) {
         StateRecorder_RecordPatchByte(&state_recorder, kRam_BugsFixed, &g_ram[kRam_BugsFixed], 1);
       }
 
-      if (enhanced_features0 != g_wanted_zelda_features) {
-        enhanced_features0 = g_wanted_zelda_features;
+      // JP 1.0 glitches follow the loaded save: JP 1.0 and randomizer files.
+      uint32 wanted = g_wanted_zelda_features & ~kFeatures0_Jp10Glitches;
+      if (Rando_WantsJp10Glitches())
+        wanted |= kFeatures0_Jp10Glitches;
+      if (enhanced_features0 != wanted) {
+        enhanced_features0 = wanted;
         EmuSyncMemoryRegion(&enhanced_features0, sizeof(enhanced_features0));
         StateRecorder_RecordPatchByte(&state_recorder, kRam_Features0, (uint8 *)&enhanced_features0, 4);
       }

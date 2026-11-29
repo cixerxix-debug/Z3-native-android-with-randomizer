@@ -16,6 +16,9 @@
 #include <SDL.h>
 #endif
 
+// Debug last: it's left out when [Randomizer] DebugMode = 0.
+enum { kMode_OriginalUS, kMode_OriginalJP, kMode_Rando, kMode_RandoDebug, kMode_Count };
+
 enum {
   kRow_Mode,
   kRow_Start,
@@ -32,10 +35,10 @@ static struct {
   bool open;
   int slot;
   int row;
-  int mode;  // 0 original, 1 randomizer, 2 randomizer debug
+  int mode;  // kMode_*
   uint16 last_joypad;
   char status[64];
-} g_menu = {.mode = 1};
+} g_menu = {.mode = kMode_Rando};
 
 static int32 g_seed_counter;
 
@@ -119,7 +122,15 @@ static void WriteSpoilerLog(int32 seed, const VtResult *r) {
 }
 
 static void Confirm(void) {
-  if (g_menu.mode == 0) {
+  uint8 *sram = g_zenv.sram + g_menu.slot * 0x500;
+  if (g_menu.mode == kMode_OriginalUS) {
+    g_menu.open = false;
+    return;
+  }
+  if (g_menu.mode == kMode_OriginalJP) {
+    Rando_MarkJp10Save(sram);
+    Intro_FixCksum(sram);
+    ZeldaWriteSram();
     g_menu.open = false;
     return;
   }
@@ -135,8 +146,7 @@ static void Confirm(void) {
     snprintf(g_menu.status, sizeof(g_menu.status), "Generation failed. Try again.");
     return;
   }
-  uint8 *sram = g_zenv.sram + g_menu.slot * 0x500;
-  Rando_InitNewSave(sram, seed, g_menu.mode == 2 && !g_config.rando_disable_debug);
+  Rando_InitNewSave(sram, seed, g_menu.mode == kMode_RandoDebug && !g_config.rando_disable_debug);
   Intro_FixCksum(sram);
   ZeldaWriteSram();
   WriteSpoilerLog(seed, &result);
@@ -151,9 +161,9 @@ void RandoMenu_Update(uint16 joypad) {
   g_menu.status[0] = 0;
   if (pressed & (kBtn_Up | kBtn_Down | kBtn_Select))
     g_menu.row ^= 1;
-  int num_modes = g_config.rando_disable_debug ? 2 : 3;  // [Randomizer] DebugMode in zelda3.ini
+  int num_modes = g_config.rando_disable_debug ? kMode_RandoDebug : kMode_Count;  // [Randomizer] DebugMode in zelda3.ini
   if (g_menu.mode >= num_modes)
-    g_menu.mode = 1;
+    g_menu.mode = kMode_Rando;
   if (pressed & kBtn_Left && g_menu.row == kRow_Mode)
     g_menu.mode = (g_menu.mode + num_modes - 1) % num_modes;
   if (pressed & kBtn_Right && g_menu.row == kRow_Mode)
@@ -228,7 +238,7 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   Rd_DrawGameDivider(&c, 24, 42, 208);
 
   // Game mode selector
-  static const char *const kModes[3] = {"Original", "Randomizer", "Randomizer (debug)"};
+  static const char *const kModes[kMode_Count] = {"Original (US)", "Original (JP 1.0)", "Randomizer", "Randomizer (debug)"};
   bool sel = g_menu.row == kRow_Mode;
   uint32 fill = sel ? kGF_Gold : kGF_White;
   Rd_DrawGameTextCentered(&c, 52, "Game Mode", kGF_Grey, kGF_DimOutline);
@@ -243,8 +253,9 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
     Rd_DrawGameText(&c, x + w + 6, 68, GF_RIGHT, fill, kGF_Navy);
   }
 
-  static const char *const kDesc[3][3] = {
+  static const char *const kDesc[kMode_Count][3] = {
     {"", "The unmodified game.", ""},
+    {"The unmodified game with JP 1.0", "glitches: item dash, spinspeed,", "fake flippers, block erase."},
     {"alttpr.com default settings.", "Open world, random weapons,", "7 crystals for GT and Ganon."},
     {"Randomizer with all items,", "invincible. Press L and R in", "game for the dungeon warp menu."},
   };
@@ -283,6 +294,8 @@ void RandoMenu_DrawFileSelect(uint8 *pixels, int pitch, int width, int height) {
 const char *Rando_SlotLabel(int slot) {
   static char buf[16];
   const uint8 *s = g_zenv.sram + slot * 0x500;
+  if (Rando_SaveIsJp10(s))
+    return "JP 1.0";
   if (s[kRandoSave_Magic] != 'R' || s[kRandoSave_Magic + 1] != 'Z' || s[kRandoSave_Version] != kRandoSaveVersion)
     return "";
   int32 seed = (int32)(s[kRandoSave_Seed] | s[kRandoSave_Seed + 1] << 8 |

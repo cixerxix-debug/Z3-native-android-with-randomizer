@@ -33,6 +33,20 @@ static int32 ReadSeed(const uint8 *save) {
                  save[kRandoSave_Seed + 2] << 16 | (uint32)save[kRandoSave_Seed + 3] << 24);
 }
 
+void Rando_MarkJp10Save(uint8 *sram) {
+  sram[kRandoSave_Magic] = 'J';
+  sram[kRandoSave_Magic + 1] = 'P';
+}
+
+bool Rando_SaveIsJp10(const uint8 *save) {
+  return save[kRandoSave_Magic] == 'J' && save[kRandoSave_Magic + 1] == 'P';
+}
+
+bool Rando_WantsJp10Glitches(void) {
+  const uint8 *save = &g_ram[0xF000];
+  return Rando_SaveIsJp10(save) || SaveHasRando(save);
+}
+
 bool Rando_IsActive(void) {
   const uint8 *save = &g_ram[0xF000];
   if (!SaveHasRando(save))

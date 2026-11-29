@@ -48,7 +48,8 @@ enum {
   kFeatures0_DimFlashes = 65536,
 
   // JP 1.0 behaviour that the US version patched out: fake flippers, item
-  // dash / spin speed / superspeed, mirror block erase.
+  // dash / spin speed / superspeed, mirror block erase. Set per save (see
+  // Rando_WantsJp10Glitches), not from the ini.
   kFeatures0_Jp10Glitches = 131072,
 };
 

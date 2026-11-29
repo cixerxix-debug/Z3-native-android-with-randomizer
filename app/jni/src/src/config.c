@@ -485,8 +485,6 @@ static bool HandleIniConfig(int section, const char *key, char *value) {
       return ParseBoolBit(value, &g_config.features0, kFeatures0_GameChangingBugFixes);
     } else if (StringEqualsNoCase(key, "CancelBirdTravel")) {
       return ParseBoolBit(value, &g_config.features0, kFeatures0_CancelBirdTravel);
-    } else if (StringEqualsNoCase(key, "Jp10Glitches")) {
-      return ParseBoolBit(value, &g_config.features0, kFeatures0_Jp10Glitches);
     }
   }
   return false;
@@ -530,8 +528,6 @@ static bool ParseOneConfigFile(const char *filename, int depth) {
 
 void ParseConfigFile(const char *filename) {
   g_config.msuvolume = 100;  // default msu volume, 100%
-  // On unless the ini says otherwise: older installs keep their old zelda3.ini.
-  g_config.features0 |= kFeatures0_Jp10Glitches;
 
   if (filename != NULL || !ParseOneConfigFile("zelda3.user.ini", 0)) {
     if (filename == NULL)

@@ -126,6 +126,11 @@ const uint8 *Rando_RoomChestTable(const uint8 *table, int size, int *out_size);
 enum { kRandoFlag_Debug = 1 };
 void Rando_InitNewSave(uint8 *sram, int32 seed, bool debug);
 bool Rando_IsDebug(void);
+// "Original (JP 1.0)" saves: the unmodified game marked with 'J','P' at
+// kRandoSave_Magic. They and randomizer saves get the JP 1.0 glitches.
+void Rando_MarkJp10Save(uint8 *sram);
+bool Rando_SaveIsJp10(const uint8 *save);
+bool Rando_WantsJp10Glitches(void);  // for the save in RAM
 void Rando_DebugTick(void);
 void Rando_WarpToEntrance(uint8 entrance, bool dark_world);
 // Debug warp menu (L+R in a debug save).
