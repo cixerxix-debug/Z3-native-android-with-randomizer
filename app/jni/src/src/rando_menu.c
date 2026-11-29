@@ -1,0 +1,366 @@
+// New-game settings menu ("Original" vs "Randomizer" + randomizer options),
+// drawn on top of the frozen game frame with a small bitmap font.
+#include "rando.h"
+#include "rando_vt.h"
+#include "rando_font.h"
+#include "rando_draw.h"
+#include "zelda_rtl.h"
+#include "select_file.h"
+#include "config.h"
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <sys/stat.h>
+#ifdef __ANDROID__
+#include <SDL.h>
+#endif
+
+enum {
+  kRow_Mode,
+  kRow_Start,
+  kRow_Count,
+};
+
+enum {
+  kBtn_B = 1 << 0, kBtn_Y = 1 << 1, kBtn_Select = 1 << 2, kBtn_Start = 1 << 3,
+  kBtn_Up = 1 << 4, kBtn_Down = 1 << 5, kBtn_Left = 1 << 6, kBtn_Right = 1 << 7,
+  kBtn_A = 1 << 8, kBtn_X = 1 << 9, kBtn_L = 1 << 10, kBtn_R = 1 << 11,
+};
+
+static struct {
+  bool open;
+  int slot;
+  int row;
+  int mode;  // 0 original, 1 randomizer, 2 randomizer debug
+  uint16 last_joypad;
+  char status[64];
+} g_menu = {.mode = 1};
+
+static int32 g_seed_counter;
+
+bool RandoMenu_IsOpen(void) {
+  return g_menu.open;
+}
+
+void RandoMenu_Open(int slot) {
+  g_menu.open = true;
+  g_menu.slot = slot;
+  g_menu.row = 0;
+  g_menu.status[0] = 0;
+  g_menu.last_joypad = 0xffff;  // ignore buttons still held from naming
+}
+
+static int32 RandomSeed(void) {
+  uint32 t = (uint32)time(NULL) * 2654435761u + (uint32)(++g_seed_counter) * 40503u +
+             (uint32)clock();
+  return (int32)(t % 10000000);
+}
+
+// "ProgressiveSword" -> "Progressive Sword"
+static const char *PrettyName(const char *s) {
+  static char buf[64];
+  int n = 0;
+  for (int i = 0; s[i] && n < 60; i++) {
+    if (i && ((s[i] >= 'A' && s[i] <= 'Z' && s[i - 1] >= 'a' && s[i - 1] <= 'z') ||
+              (s[i] >= '0' && s[i] <= '9' && !(s[i - 1] >= '0' && s[i - 1] <= '9'))))
+      buf[n++] = ' ';
+    buf[n++] = s[i];
+  }
+  buf[n] = 0;
+  return buf;
+}
+
+static void WriteSpoilerLog(int32 seed, const VtResult *r) {
+  char dir[512], path[600];
+#ifdef __ANDROID__
+  const char *base = SDL_AndroidGetExternalStoragePath();
+  snprintf(dir, sizeof(dir), "%s/spoilers", base ? base : ".");
+#else
+  snprintf(dir, sizeof(dir), "spoilers");
+#endif
+  mkdir(dir, 0777);
+  snprintf(path, sizeof(path), "%s/R%07d.txt", dir, seed);
+  FILE *f = fopen(path, "w");
+  if (!f)
+    return;
+  fprintf(f, "ALttP Randomizer (alttpr.com Default preset) for zelda3 - seed R%07d\n", seed);
+  fprintf(f, "Open world, no glitches, advanced item placement, standard dungeon items,\n");
+  fprintf(f, "randomized weapons, normal item pool, 7 crystals for Ganon's Tower and Ganon.\n");
+  static const struct { uint16 msg; const char *name; } kTileNames[15] = {
+    {0xb4, "Eastern Palace"}, {0xb5, "Tower of Hera (4F)"}, {0xb8, "Spectacle Rock Cave"},
+    {0xb9, "Swamp Palace entrance"}, {0xba, "Thieves' Town (upstairs)"}, {0xbb, "Misery Mire"},
+    {0xbf, "Palace of Darkness"}, {0xc0, "Desert Palace (torch room)"}, {0xc1, "Castle Tower"},
+    {0xc2, "Ice Palace (large room)"}, {0xc3, "Turtle Rock"}, {0xc4, "Ice Palace entrance"},
+    {0xc5, "Ice Palace (stalfos knights)"}, {0xc6, "Tower of Hera entrance"}, {0x179, "Dark World south-east cave"},
+  };
+  fprintf(f, "\nHint tiles\n----------\n");
+  for (int i = 0; i < kVtNumHintTiles; i++) {
+    const char *name = "?";
+    for (int j = 0; j < 15; j++)
+      if (kTileNames[j].msg == r->hint_msg[i]) name = kTileNames[j].name;
+    char text[kVtHintLen];
+    snprintf(text, sizeof(text), "%s", r->hint_text[i]);
+    for (char *c = text; *c; c++) if (*c == '\n') *c = ' ';
+    fprintf(f, "%-30s %s\n", name, text);
+  }
+  for (int reg = 0; reg < kVtNumRegions; reg++) {
+    fprintf(f, "\n%s\n", kVtRegions[reg].name);
+    for (const char *s = kVtRegions[reg].name; *s; s++) fputc('-', f);
+    fputc('\n', f);
+    for (int l = 0; l < kVtNumLocations; l++) {
+      if (kVtLocations[l].region != reg)
+        continue;
+      int it = r->loc_item[l];
+      fprintf(f, "%-55s %s\n", kVtLocations[l].name, it >= 0 ? PrettyName(kVtItems[it].name) : "-");
+    }
+  }
+  fclose(f);
+}
+
+static void Confirm(void) {
+  if (g_menu.mode == 0) {
+    g_menu.open = false;
+    return;
+  }
+  static VtResult result;
+  int32 seed = RandomSeed();
+  bool ok = false;
+  for (int tries = 0; tries < 50 && !ok; tries++) {
+    ok = VtGen_Generate(seed, &result);
+    if (!ok)
+      seed = RandomSeed();
+  }
+  if (!ok) {
+    snprintf(g_menu.status, sizeof(g_menu.status), "Generation failed. Try again.");
+    return;
+  }
+  uint8 *sram = g_zenv.sram + g_menu.slot * 0x500;
+  Rando_InitNewSave(sram, seed, g_menu.mode == 2 && !g_config.rando_disable_debug);
+  Intro_FixCksum(sram);
+  ZeldaWriteSram();
+  WriteSpoilerLog(seed, &result);
+  g_menu.open = false;
+}
+
+void RandoMenu_Update(uint16 joypad) {
+  uint16 pressed = joypad & ~g_menu.last_joypad;
+  g_menu.last_joypad = joypad;
+  if (!pressed)
+    return;
+  g_menu.status[0] = 0;
+  if (pressed & (kBtn_Up | kBtn_Down | kBtn_Select))
+    g_menu.row ^= 1;
+  int num_modes = g_config.rando_disable_debug ? 2 : 3;  // [Randomizer] DebugMode in zelda3.ini
+  if (g_menu.mode >= num_modes)
+    g_menu.mode = 1;
+  if (pressed & kBtn_Left && g_menu.row == kRow_Mode)
+    g_menu.mode = (g_menu.mode + num_modes - 1) % num_modes;
+  if (pressed & kBtn_Right && g_menu.row == kRow_Mode)
+    g_menu.mode = (g_menu.mode + 1) % num_modes;
+  if (pressed & (kBtn_A | kBtn_Start)) {
+    if (g_menu.row == kRow_Start || (pressed & kBtn_Start))
+      Confirm();
+    else
+      g_menu.mode = (g_menu.mode + 1) % num_modes;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+
+void Rd_FillRect(Canvas *c, int x, int y, int w, int h, uint32 color) {
+  x = c->ox + x * c->scale, y = c->oy + y * c->scale, w *= c->scale, h *= c->scale;
+  if (x < 0) w += x, x = 0;
+  if (y < 0) h += y, y = 0;
+  if (x + w > c->width) w = c->width - x;
+  if (y + h > c->height) h = c->height - y;
+  for (int j = 0; j < h; j++) {
+    uint32 *row = (uint32 *)(c->pixels + (y + j) * c->pitch) + x;
+    for (int i = 0; i < w; i++)
+      row[i] = color;
+  }
+}
+
+void Rd_DarkenAll(Canvas *c) {
+  for (int j = 0; j < c->height; j++) {
+    uint32 *row = (uint32 *)(c->pixels + j * c->pitch);
+    for (int i = 0; i < c->width; i++)
+      row[i] = (row[i] >> 2) & 0x3f3f3f;
+  }
+}
+
+void Rd_DrawChar(Canvas *c, int x, int y, char ch, uint32 color) {
+  if (ch < 32 || ch > 126)
+    return;
+  const uint8 *g = kRandoFont6x12[ch - 32];
+  for (int row = 0; row < 12; row++) {
+    for (int col = 0; col < 6; col++) {
+      if (g[row] & (0x80 >> col))
+        Rd_FillRect(c, x + col, y + row, 1, 1, color);
+    }
+  }
+}
+
+void Rd_DrawText(Canvas *c, int x, int y, const char *s, uint32 color) {
+  for (; *s; s++, x += 6)
+    Rd_DrawChar(c, x, y, *s, color);
+}
+
+void Rd_DrawTextCentered(Canvas *c, int y, const char *s, uint32 color) {
+  Rd_DrawText(c, (256 - (int)strlen(s) * 6) / 2, y, s, color);
+}
+
+
+void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
+  if (!g_menu.open)
+    return;
+  Canvas c;
+  Rd_InitCanvas(&c, pixels, pitch, width, height);
+  Rd_DarkenAll(&c);
+  Rd_DrawGameBox(&c, 16, 16, 224, 192);
+  static uint8 anim;  // the game is paused while the menu is open
+  anim++;
+
+  char buf[64];
+  snprintf(buf, sizeof(buf), "File %d  -  New Game", g_menu.slot + 1);
+  Rd_DrawGameTextCentered(&c, 26, buf, kGF_Gold, kGF_Black);
+  Rd_DrawGameDivider(&c, 24, 42, 208);
+
+  // Game mode selector
+  static const char *const kModes[3] = {"Original", "Randomizer", "Randomizer (debug)"};
+  bool sel = g_menu.row == kRow_Mode;
+  uint32 fill = sel ? kGF_Gold : kGF_White;
+  Rd_DrawGameTextCentered(&c, 52, "Game Mode", kGF_Grey, kGF_DimOutline);
+  int w = Rd_GameTextWidth(kModes[g_menu.mode]);
+  int x = (256 - w) / 2;
+  Rd_DrawGameText(&c, x, 68, kModes[g_menu.mode], fill, kGF_Navy);
+  if (sel && (anim & 0x20)) {
+    Rd_DrawGameText(&c, x - 16, 68, GF_LEFT, kGF_Gold, kGF_Navy);
+    Rd_DrawGameText(&c, x + w + 8, 68, GF_RIGHT, kGF_Gold, kGF_Navy);
+  } else {
+    Rd_DrawGameText(&c, x - 14, 68, GF_LEFT, fill, kGF_Navy);
+    Rd_DrawGameText(&c, x + w + 6, 68, GF_RIGHT, fill, kGF_Navy);
+  }
+
+  static const char *const kDesc[3][3] = {
+    {"", "The unmodified game.", ""},
+    {"alttpr.com default settings.", "Open world, random weapons,", "7 crystals for GT and Ganon."},
+    {"Randomizer with all items,", "invincible. Press L and R in", "game for the dungeon warp menu."},
+  };
+  for (int i = 0; i < 3; i++)
+    Rd_DrawGameTextCentered(&c, 92 + i * 15, kDesc[g_menu.mode][i], kGF_Grey, kGF_DimOutline);
+
+  // Start button: a small text box of its own
+  sel = g_menu.row == kRow_Start;
+  Rd_DrawGameBox(&c, 80, 144, 96, 24);
+  Rd_DrawGameTextCentered(&c, 148, "Start Game", sel ? kGF_Gold : kGF_White, kGF_Navy);
+  if (sel)
+    Rd_DrawGameText(&c, 66, 148, ">", kGF_Gold, kGF_Black);
+
+  if (g_menu.status[0])
+    Rd_DrawGameTextCentered(&c, 172, g_menu.status, kGF_Red, kGF_Black);
+  else
+    Rd_DrawGameTextCentered(&c, 186, g_menu.row == kRow_Mode ?
+                            GF_LEFT GF_RIGHT " Change    " GF_DOWN " Next" :
+                            GF_A " or Start  Begin    " GF_UP " Back", kGF_Grey, kGF_DimOutline);
+}
+
+// Show the seed of randomizer files on the file select screen.
+void RandoMenu_DrawFileSelect(uint8 *pixels, int pitch, int width, int height) {
+  Canvas c = {pixels, pitch, width, height};
+  c.scale = height / 224;
+  if (c.scale < 1) c.scale = 1;
+  c.ox = (width - 256 * c.scale) / 2;
+  c.oy = (height - 224 * c.scale) / 2;
+  for (int slot = 0; slot < 3; slot++) {
+    const char *label = Rando_SlotLabel(slot);
+    if (label[0])
+      Rd_DrawGameText(&c, 176, 71 + slot * 32, label, kGF_Gold, kGF_Navy);
+  }
+}
+
+const char *Rando_SlotLabel(int slot) {
+  static char buf[16];
+  const uint8 *s = g_zenv.sram + slot * 0x500;
+  if (s[kRandoSave_Magic] != 'R' || s[kRandoSave_Magic + 1] != 'Z' || s[kRandoSave_Version] != kRandoSaveVersion)
+    return "";
+  int32 seed = (int32)(s[kRandoSave_Seed] | s[kRandoSave_Seed + 1] << 8 |
+                       s[kRandoSave_Seed + 2] << 16 | (uint32)s[kRandoSave_Seed + 3] << 24);
+  snprintf(buf, sizeof(buf), "R%07d", seed);
+  return buf;
+}
+
+// ---------------------------------------------------------------------------
+// Debug dungeon warp menu
+static const struct { const char *name; uint8 entrance; bool dark; } kWarps[] = {
+  {"Hyrule Castle", 0x04, false},
+  {"Eastern Palace", 0x08, false},
+  {"Desert Palace", 0x09, false},
+  {"Tower of Hera", 0x33, false},
+  {"Agahnim's Tower", 0x24, false},
+  {"Palace of Darkness", 0x26, true},
+  {"Swamp Palace", 0x25, true},
+  {"Skull Woods", 0x2a, true},
+  {"Thieves' Town", 0x34, true},
+  {"Ice Palace", 0x2d, true},
+  {"Misery Mire", 0x27, true},
+  {"Turtle Rock", 0x35, true},
+  {"Ganon's Tower", 0x37, true},
+};
+enum { kNumWarps = sizeof(kWarps) / sizeof(kWarps[0]) };
+
+static struct {
+  bool open;
+  int row;
+  uint16 last_joypad;
+} g_warp;
+
+bool RandoWarp_IsOpen(void) {
+  return g_warp.open;
+}
+
+void RandoWarp_Open(void) {
+  g_warp.open = true;
+  g_warp.last_joypad = 0xffff;
+}
+
+void RandoWarp_Update(uint16 joypad) {
+  uint16 pressed = joypad & ~g_warp.last_joypad;
+  g_warp.last_joypad = joypad;
+  if (pressed & kBtn_Up) g_warp.row = (g_warp.row + kNumWarps - 1) % kNumWarps;
+  if (pressed & kBtn_Down) g_warp.row = (g_warp.row + 1) % kNumWarps;
+  if (pressed & (kBtn_B | kBtn_Select))
+    g_warp.open = false;
+  if (pressed & (kBtn_A | kBtn_Start)) {
+    Rando_WarpToEntrance(kWarps[g_warp.row].entrance, kWarps[g_warp.row].dark);
+    g_warp.open = false;
+  }
+}
+
+void RandoWarp_Draw(uint8 *pixels, int pitch, int width, int height) {
+  if (!g_warp.open)
+    return;
+  Canvas c = {pixels, pitch, width, height};
+  c.scale = height / 224;
+  if (c.scale < 1) c.scale = 1;
+  c.ox = (width - 256 * c.scale) / 2;
+  c.oy = (height - 224 * c.scale) / 2;
+  Rd_DarkenAll(&c);
+  Rd_DrawGameBox(&c, 40, 8, 176, 208);
+  Rd_DrawGameTextCentered(&c, 13, "Warp to Dungeon", kGF_Gold, kGF_Black);
+  for (int i = 0; i < kNumWarps; i++) {
+    bool sel = i == g_warp.row;
+    if (sel)
+      Rd_DrawGameText(&c, 60, 30 + i * 13, ">", kGF_Gold, kGF_Black);
+    Rd_DrawGameText(&c, 74, 30 + i * 13, kWarps[i].name, sel ? kGF_Gold : kGF_White, kGF_Navy);
+  }
+  Rd_DrawGameTextCentered(&c, 199, GF_A " Warp    " GF_B " Cancel", kGF_Grey, kGF_DimOutline);
+}
+
+void Rd_InitCanvas(Canvas *c, uint8 *pixels, int pitch, int width, int height) {
+  c->pixels = pixels, c->pitch = pitch, c->width = width, c->height = height;
+  c->scale = height / 224;
+  if (c->scale < 1) c->scale = 1;
+  c->ox = (width - 256 * c->scale) / 2;
+  c->oy = (height - 224 * c->scale) / 2;
+}
