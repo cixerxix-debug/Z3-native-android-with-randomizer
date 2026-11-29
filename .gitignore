@@ -43,3 +43,9 @@ spoilers/
 
 # Claude Code personal settings
 .claude/settings.local.json
+*.srm
+sram.dat
+zelda3_assets*.dat
+
+# Private bug notes
+/bugs.txt

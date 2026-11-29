@@ -1,0 +1,49 @@
+# Changelog
+
+Each version lists what players see first, then the technical details for picking work back up.
+Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
+
+## v1.2 (2026-11-29)
+
+### What changed for players
+- **New game mode, Original (JP 1.0).** New files can be Original (US), Original (JP 1.0), Randomizer or Randomizer (debug). JP 1.0 files are labelled on the file select screen.
+- **JP 1.0 minor glitches** work in JP 1.0 and randomizer files: item dash / spin speed / superspeed (hookshot and hammer dash), fake flippers, and mirror block erase. Original (US) files keep the US fixes.
+- **JP 1.0 chest game:** the first chest can't be the heart piece, as in JP 1.0.
+- **JP 1.0 text speed:** text draws a little faster, roughly matching the shorter Japanese text.
+- **Randomizer, Graveyard Ledge:** the item shown and the item received could differ (seed r2310750 showed a red rupee and gave 20 rupees with the Hookshot graphic). Fixed.
+- **Randomizer, digging game and chest game:** the first dig and the first chest give the prize until it has been collected.
+- **Randomizer (debug):** the warp menu has a Flippers On/Off row for practising fake flippers.
+- **GitHub:** bug report issue form.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `e266e63` | Bug report issue form | `.github/ISSUE_TEMPLATE/` |
+| `465a877` | Heart piece pickup looked up the item by Link's X instead of the sprite's X, so touching the Graveyard Ledge item from the Cave 45 side of X bit 8 gave Cave 45's item. Randomizer: the first dig and the first chest pay out until the prize is collected. | `sprite_main.c`, `player.c`, `dungeon.c` |
+| `a3f1ed5` | The US ROM patched out item dash / spin speed / superspeed, fake flippers and mirror block erase. Each US fix is skipped when JP 1.0 glitches are on. Checked against the JP 1.0 ROM at 07:81B0, 07:964E and 07:A955. Debug warp menu Flippers row (item + swim ability). | `player.c`, `features.h`, `config.c`, `rando_menu.c`, `zelda3.ini` |
+| `381651d` | Original (JP 1.0) game mode. JP 1.0 saves are the unmodified game marked `JP` at the randomizer magic offset. The glitches now follow the loaded save (JP 1.0 and randomizer files) rather than an ini option; the `Jp10Glitches` ini option was removed. | `rando.c/.h`, `rando_menu.c`, `zelda_rtl.c`, `features.h`, `config.c`, `zelda3.ini` |
+| `522eb93` | Chest game: JP 1.0 text boxes leave `$C8` at 7, so JP 1.0 files roll the first chest with that value. Text: JP 1.0 files draw one extra character per frame for every ~6.5 drawn (an approximation; scrolling and waits unchanged). | `dungeon.c`, `messaging.c` |
+| `658c122` | versionCode 3, versionName 1.2 | `app/build.gradle` |
+
+### Testing notes
+- Text speed can only be checked on the device. Message boxes don't render in the headless harness.
+- The release APK is signed with the same key as v1.1, so it upgrades in place and keeps saves.
+
+## v1.1 (2026-11-29)
+- Waterfall of Wishing: two chests restored, with randomized items (alttpr `Rom::setWishingWellChests`).
+- Pyramid Fairy: both chests open and give their items.
+- Fairy fountains: no "throw something in?" menu; the fairy takes the first empty bottle (z3randomizer `Restrict_Ponds`).
+- Lake Hylia fountain is alttpr's Capacity Upgrade shop: +5 bombs / +5 arrows for 100 rupees each, up to 7 times (alttpr `Rom::setHyliaFairyShop`).
+- Blacksmith: the frog can be brought home without the Mirror; save & quit converts him to the dwarf in the Light World (z3randomizer `DoWorldFix`). The smiths give their item as soon as the dwarf is home, with no dialogue or payment.
+- Sanctuary: a follower no longer turns into Zelda.
+
+## v1.0 (2026-11-29)
+- First release (tag `alttp`, pre-release).
+
+---
+
+## Never commit or upload
+These must never go into git or a release. `.gitignore` blocks them and a pre-commit hook rejects them, but check anyway before pushing or attaching files to a release:
+- **Game data:** ROMs (`*.sfc`, `*.smc`), `zelda3_assets.dat` / `.bps`, saves (`*.sav`, `*.srm`, `sram.dat`), music (`*.spc`), spoiler logs (`spoilers/`). The APK must contain only code, `gamecontrollerdb.txt` and `zelda3.ini`.
+- **`bugs.txt`:** the private bug notes.
+- **Signing keys:** `*.jks`, `*.keystore`, `local.properties`.
