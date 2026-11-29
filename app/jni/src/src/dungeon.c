@@ -5905,6 +5905,9 @@ uint8 OpenMiniGameChest(int *chest_position) {  // 81edab
     if (t >= 2 && t == r16) {
       t = (t + 1) & 7;
     }
+    // Randomizer: the first chest opened holds the prize until it is won.
+    if (Rando_IsActive() && !(dung_savegame_state_bits & 0x4000))
+      t = 7;
     if (t == 7) {
       if (dung_savegame_state_bits & 0x4000) {
         t = 0;

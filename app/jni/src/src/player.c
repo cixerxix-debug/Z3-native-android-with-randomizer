@@ -12,6 +12,7 @@
 #include "misc.h"
 #include "player_oam.h"
 #include "sprite_main.h"
+#include "rando.h"
 
 static bool g_ApplyLinksMovementToCamera_called;
 
@@ -6633,8 +6634,15 @@ void DiggingGameGuy_AttemptPrizeSpawn() {  // 9dfd5c
   if (link_y_coord >= 0xb18)
     return;
   int j = GetRandomNumber() & 7;
+  // Randomizer: the first dig of a game turns up the prize until it has been
+  // collected, instead of needing 25+ digs and two more lucky rolls.
+  if (Rando_IsActive() && !beamos_x_hi[0] && !(save_ow_event_info[0x68] & 0x40))
+    j = 8;
   uint8 item_to_spawn;
   switch (j) {
+  case 8:
+    item_to_spawn = beamos_x_hi[0] = 0xeb;
+    break;
   case 0: case 1: case 2: case 3:
     item_to_spawn = kDiggingGameGuy_Items[j];
     break;

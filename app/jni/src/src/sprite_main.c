@@ -6578,9 +6578,12 @@ void Sprite_HeartPiece(int k) {  // 85f020
     return;
 
   if (Rando_IsActive()) {
+    // Use the sprite's position, as the drawing and the obtained flag do: room
+    // 0x11b holds both Cave 45 and Graveyard Ledge, split at X bit 8, and Link
+    // can touch the item from the other side of that line.
     uint8 item = player_is_indoors ?
-        Rando_HeartPieceIndoorItem(dungeon_room_index, link_x_coord, 0x17) :
-        Rando_HeartPieceOutdoorItem(BYTE(overworld_screen_index), link_x_coord, 0x17);
+        Rando_HeartPieceIndoorItem(dungeon_room_index, Sprite_GetX(k), 0x17) :
+        Rando_HeartPieceOutdoorItem(BYTE(overworld_screen_index), Sprite_GetX(k), 0x17);
     Link_CancelDash();
     item_receipt_method = 0;
     Link_ReceiveItem(item, 0);
