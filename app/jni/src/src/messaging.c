@@ -2441,6 +2441,17 @@ RESTART:;
     dialogue_msg_read_pos += 1 + TEXTCMD_MULTIBYTE(cmd);
     if (vwf_line_speed_cur == 0)
       goto RESTART;
+    // JP 1.0 files: Japanese text has about 13% fewer characters (23765 vs
+    // 27392 scroll frames over the game), so draw English that much faster:
+    // one extra character in the same frame for every ~6.5 drawn.
+    if (Rando_SaveIsJp10(&g_ram[0xF000])) {
+      static uint16 jp_text_credit;
+      if ((jp_text_credit += 153) >= 1000) {
+        jp_text_credit -= 1000;
+        vwf_line_speed_cur = 0;
+        goto RESTART;
+      }
+    }
     break;
   case kTextCmd_NextPic:  // RenderText_Draw_NextImage
     if (main_module_index == 20) {

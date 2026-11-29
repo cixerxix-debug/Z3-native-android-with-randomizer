@@ -5902,6 +5902,10 @@ uint8 OpenMiniGameChest(int *chest_position) {  // 81edab
     rv = kDungeon_RupeeChestMinigamePrizes[0x10 + (t & 0xf)];
   } else {
     t &= 7;
+    // JP 1.0: the text boxes leave $C8 at 7 (the heart), so the first chest of
+    // a game can't hold the heart piece; US happens to leave $0D.
+    if (minigame_credits == 1 && Rando_SaveIsJp10(&g_ram[0xF000]))
+      r16 = 7;
     if (t >= 2 && t == r16) {
       t = (t + 1) & 7;
     }
