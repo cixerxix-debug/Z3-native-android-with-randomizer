@@ -40,3 +40,6 @@ google-services.json
 zelda3_assets.dat
 zelda3_assets.bps
 spoilers/
+
+# Claude Code personal settings
+.claude/settings.local.json
