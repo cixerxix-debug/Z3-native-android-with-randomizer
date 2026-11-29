@@ -2269,7 +2269,7 @@ const uint8 *GetDefaultRoomLayout(int i) {
 const uint8 *GetDungeonRoomLayout(int i) {
   uint8 *p = (uint8 *)(kDungeonRoom + kDungeonRoomOffs[i]);
   size_t avail = kDungeonRoom_SIZE - kDungeonRoomOffs[i] < 256 ? kDungeonRoom_SIZE - kDungeonRoomOffs[i] : 256;
-  if (i == 0x116)  // randomizer: pyramid fairy chests
+  if (i == 0x115 || i == 0x116)  // randomizer: capacity shop statues, pyramid fairy chests
     Rando_PatchRoomObjects(i, p, avail);
   return Rando_RoomLayout(i, p, avail);  // randomizer: waterfall fairy chests
 }

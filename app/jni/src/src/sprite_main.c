@@ -1,4 +1,5 @@
 #include "sprite_main.h"
+#include "snes/ppu.h"
 #include "rando.h"
 #include "sprite.h"
 #include "tagalong.h"
@@ -11571,9 +11572,15 @@ void Sprite_WishPond2(int k) {  // 86c41d
     Sprite_HappinessPond(k);
 }
 
+static void CapacityShop_Pond(int k);  // randomizer capacity upgrade shop
+
 void Sprite_HappinessPond(int k) {  // 86c44c
   static const uint8 kHappinessPondCost[4] = {5, 20, 25, 50};
   static const uint8 kHappinessPondCostHex[4] = {5, 0x20, 0x25, 0x50};
+  if (Rando_IsActive()) {
+    CapacityShop_Pond(k);
+    return;
+  }
   switch (sprite_ai_state[k]) {
   case 0:
     flag_is_link_immobilized = 0;
@@ -11587,16 +11594,7 @@ void Sprite_HappinessPond(int k) {  // 86c44c
     }
     break;
   case 1:
-    if (choice_in_multiselect_box == 0 && Rando_IsActive()) {
-      // alttpr "Capacity Upgrade": +5 bombs or +5 arrows for a flat 100
-      // rupees, 7 times each. Skip the amount menu and toss 100 at once.
-      if (link_rupees_goal < 100)
-        goto show_later_msg;
-      flag_is_link_immobilized = 1;
-      sprite_D[k] = 100;
-      sprite_head_dir[k] = 3;  // biggest rupee toss animation
-      sprite_ai_state[k] = 3;
-    } else if (choice_in_multiselect_box == 0) {
+    if (choice_in_multiselect_box == 0) {
       int i = (link_bomb_upgrades | link_arrow_upgrades) != 0;
       sprite_graphics[k] = i * 2;
       WORD(dialogue_number[0]) = WORD(kHappinessPondCostHex[i * 2]);
@@ -25201,6 +25199,8 @@ void Sprite_BB_Shopkeeper(int k) {  // 9eeeef
   case 11: ShopItem_Arrows(k); break;
   case 12: ShopItem_Bombs(k); break;
   case 13: ShopItem_Bee(k); break;
+  case 14:
+  case 15: ShopItem_RandoCapacityUpgrade(k); break;
   }
 }
 
@@ -25514,6 +25514,104 @@ void ShopItem_Bee(int k) {  // 9ef322
       Sprite_ShowMessageUnconditional(0x17c);
       ShopItem_PlayBeep(k);
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Randomizer: alttpr's "Capacity Upgrade" shop in the Lake Hylia fountain.
+// Two items stand where the statues were: +5 bombs (subtype 14) and +5 arrows
+// (subtype 15), 100 rupees each, up to 7 times (alttpr Shop\Upgrade). Their
+// icons are written into OBJ tiles 0x1c0-0x1d3, which in this room only hold
+// the big fairy that the original rupee toss summons (not used in the shop).
+enum { kCapShop_BombTile = 0xc0, kCapShop_ArrowTile = 0xc2 };
+enum { kCapShop_BombIcon = 0x27, kCapShop_ArrowIcon = 0x43 };  // single bomb / arrow gfx
+
+static void CapacityShop_UploadIcon(uint8 tile, uint8 item) {
+  static uint8 icons[2][0x80];
+  static bool decoded[2];
+  int w = (item == kCapShop_ArrowIcon);
+  if (!decoded[w]) {
+    DecodeItemGfxTo(kReceiveItemGfx[item], icons[w]);
+    decoded[w] = true;
+  }
+  uint16 *base = g_zenv.vram + g_zenv.ppu->objTileAdr2;
+  static const uint8 kTileOffs[4] = {0, 1, 16, 17};  // TL, TR, BL, BR
+  for (int i = 0; i < 4; i++) {
+    uint16 *dst = base + (tile + kTileOffs[i]) * 16;
+    if (memcmp(dst, icons[w] + i * 32, 32))
+      memcpy(dst, icons[w] + i * 32, 32);
+  }
+}
+
+static void CapacityShop_Draw(int k, bool bombs) {
+  uint8 item = bombs ? kCapShop_BombIcon : kCapShop_ArrowIcon;
+  uint8 tile = bombs ? kCapShop_BombTile : kCapShop_ArrowTile;
+  CapacityShop_UploadIcon(tile, item);
+  uint16 pal = (uint16)(sign8(kWishPond2_OamFlags[item]) ? 5 : kWishPond2_OamFlags[item]) << 9;
+  DrawMultipleData d[5] = {
+    {-4, 16, 0x0231, 0},  // "100"
+    { 4, 16, 0x0230, 0},
+    {12, 16, 0x0230, 0},
+  };
+  int n = 3;
+  if (kReceiveItem_Tab1[item]) {
+    d[n++] = (DrawMultipleData){0, 0, pal | tile, 2};
+  } else {  // narrow item: two 8x8 tiles
+    d[n++] = (DrawMultipleData){4, 0, pal | tile, 0};
+    d[n++] = (DrawMultipleData){4, 8, pal | (tile + 16), 0};
+  }
+  Sprite_DrawMultiplePlayerDeferred(k, d, n, NULL);
+}
+
+void ShopItem_RandoCapacityUpgrade(int k) {
+  bool bombs = sprite_subtype2[k] == 14;
+  CapacityShop_Draw(k, bombs);
+  if (Sprite_ReturnIfInactive(k))
+    return;
+  Sprite_BehaveAsBarrier(k);
+  if (!ShopItem_CheckForAPress(k))
+    return;
+  uint8 *level = bombs ? &link_bomb_upgrades : &link_arrow_upgrades;
+  if (*level >= 7) {
+    ShopItem_PlayBeep(k);
+  } else if (ShopItem_HandleCost(100)) {
+    static const uint8 kMaxBombsHex[8] = {0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50};
+    static const uint8 kMaxArrowsHex[8] = {0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70};
+    int i = ++*level;
+    if (bombs) {
+      dialogue_number[0] = link_bomb_filler = kMaxBombsHex[i];
+      Sprite_ShowMessageUnconditional(0x96);
+    } else {
+      dialogue_number[0] = link_arrow_filler = kMaxArrowsHex[i];
+      Sprite_ShowMessageUnconditional(0x97);
+    }
+    Hud_RefreshIcon();
+  } else {
+    Sprite_ShowMessageUnconditional(0x17c);
+    ShopItem_PlayBeep(k);
+  }
+}
+
+// The upgrade fountain itself: spawns the two shop items once per room visit
+// and otherwise does nothing (no rupee toss).
+static void CapacityShop_Pond(int k) {
+  if (sprite_ai_state[k])
+    return;
+  sprite_ai_state[k] = 1;
+  int room_x = (dungeon_room_index & 0xf) * 512, room_y = (dungeon_room_index >> 4) * 512;
+  // Only the fountain of the Capacity Upgrade entrance (top-left quarter).
+  if (Sprite_GetX(k) - room_x >= 256 || Sprite_GetY(k) - room_y >= 256)
+    return;
+  static const uint8 kItemX[2] = {80, 160};  // where alttpr removes the statues
+  for (int i = 0; i < 2; i++) {
+    SpriteSpawnInfo info;
+    int j = Sprite_SpawnDynamicallyEx(k, 0xbb, &info, 12);
+    if (j < 0)
+      return;
+    sprite_ignore_projectile[j] = sprite_subtype2[j] = 14 + i;
+    Sprite_SetX(j, room_x + kItemX[i]);
+    Sprite_SetY(j, room_y + 144);
+    sprite_flags2[j] |= 4;
   }
 }
 

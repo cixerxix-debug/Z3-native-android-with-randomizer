@@ -421,14 +421,22 @@ bool Rando_MedallionOpens(int area, uint8 medallion) {
   return VtItemByte(it) == medallion;
 }
 
-// Pyramid fairy room: z3randomizer replaces two objects with chests.
+// Six-byte object swaps of alttpr, undone again for non-randomizer saves:
+// Pyramid Fairy gets two chests (z3randomizer), and the Capacity Upgrade
+// fountain loses its two statues to make room for the shop (Rom::setHyliaFairyShop).
+static const struct { uint16 room; uint8 orig[6], rando[6]; } kRoomObjectPatches[] = {
+  {0x116, {0xA8, 0xB8, 0x3D, 0xD0, 0xB8, 0x3D}, {0xB1, 0xC6, 0xF9, 0xC9, 0xC6, 0xF9}},
+  {0x115, {0xFC, 0x94, 0xE4, 0xFD, 0x34, 0xE4}, {0x1A, 0x1E, 0x01, 0x1A, 0x1E, 0x01}},
+};
+
 void Rando_PatchRoomObjects(int room, uint8 *data, size_t max_len) {
-  static const uint8 kOrig[6] = {0xA8, 0xB8, 0x3D, 0xD0, 0xB8, 0x3D};
-  static const uint8 kChests[6] = {0xB1, 0xC6, 0xF9, 0xC9, 0xC6, 0xF9};
-  if (room != 0x116)
-    return;
+  int p = 0;
+  while (kRoomObjectPatches[p].room != room)
+    if (++p == sizeof(kRoomObjectPatches) / sizeof(kRoomObjectPatches[0]))
+      return;
   bool rando = Rando_IsActive();
-  const uint8 *from = rando ? kOrig : kChests, *to = rando ? kChests : kOrig;
+  const uint8 *from = rando ? kRoomObjectPatches[p].orig : kRoomObjectPatches[p].rando;
+  const uint8 *to = rando ? kRoomObjectPatches[p].rando : kRoomObjectPatches[p].orig;
   for (size_t i = 0; i + 6 <= max_len; i++) {
     if (!memcmp(data + i, from, 6)) {
       memcpy(data + i, to, 6);
