@@ -7,6 +7,7 @@
 #include "zelda_rtl.h"
 #include "select_file.h"
 #include "config.h"
+#include "variables.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -308,6 +309,8 @@ static const struct { const char *name; uint8 entrance; bool dark; } kWarps[] = 
   {"Ganon's Tower", 0x37, true},
 };
 enum { kNumWarps = sizeof(kWarps) / sizeof(kWarps[0]) };
+// Rows past the warps: debug toggles.
+enum { kWarpRow_Flippers = kNumWarps, kNumWarpRows };
 
 static struct {
   bool open;
@@ -327,11 +330,17 @@ void RandoWarp_Open(void) {
 void RandoWarp_Update(uint16 joypad) {
   uint16 pressed = joypad & ~g_warp.last_joypad;
   g_warp.last_joypad = joypad;
-  if (pressed & kBtn_Up) g_warp.row = (g_warp.row + kNumWarps - 1) % kNumWarps;
-  if (pressed & kBtn_Down) g_warp.row = (g_warp.row + 1) % kNumWarps;
+  if (pressed & kBtn_Up) g_warp.row = (g_warp.row + kNumWarpRows - 1) % kNumWarpRows;
+  if (pressed & kBtn_Down) g_warp.row = (g_warp.row + 1) % kNumWarpRows;
   if (pressed & (kBtn_B | kBtn_Select))
     g_warp.open = false;
-  if (pressed & (kBtn_A | kBtn_Start)) {
+  if (g_warp.row == kWarpRow_Flippers) {
+    // Item and swim ability together, as if never found (for fake flippers).
+    if (pressed & (kBtn_A | kBtn_Start | kBtn_Left | kBtn_Right)) {
+      link_item_flippers = !link_item_flippers;
+      link_ability_flags = link_item_flippers ? (link_ability_flags | 2) : (link_ability_flags & ~2);
+    }
+  } else if (pressed & (kBtn_A | kBtn_Start)) {
     Rando_WarpToEntrance(kWarps[g_warp.row].entrance, kWarps[g_warp.row].dark);
     g_warp.open = false;
   }
@@ -351,10 +360,17 @@ void RandoWarp_Draw(uint8 *pixels, int pitch, int width, int height) {
   for (int i = 0; i < kNumWarps; i++) {
     bool sel = i == g_warp.row;
     if (sel)
-      Rd_DrawGameText(&c, 60, 30 + i * 13, ">", kGF_Gold, kGF_Black);
-    Rd_DrawGameText(&c, 74, 30 + i * 13, kWarps[i].name, sel ? kGF_Gold : kGF_White, kGF_Navy);
+      Rd_DrawGameText(&c, 60, 30 + i * 12, ">", kGF_Gold, kGF_Black);
+    Rd_DrawGameText(&c, 74, 30 + i * 12, kWarps[i].name, sel ? kGF_Gold : kGF_White, kGF_Navy);
   }
-  Rd_DrawGameTextCentered(&c, 199, GF_A " Warp    " GF_B " Cancel", kGF_Grey, kGF_DimOutline);
+  bool sel = g_warp.row == kWarpRow_Flippers;
+  int y = 30 + kWarpRow_Flippers * 12;
+  if (sel)
+    Rd_DrawGameText(&c, 60, y, ">", kGF_Gold, kGF_Black);
+  Rd_DrawGameText(&c, 74, y, link_item_flippers ? "Flippers: On" : "Flippers: Off",
+                  sel ? kGF_Gold : kGF_White, kGF_Navy);
+  Rd_DrawGameTextCentered(&c, 199, sel ? GF_A " Toggle    " GF_B " Close" : GF_A " Warp    " GF_B " Cancel",
+                          kGF_Grey, kGF_DimOutline);
 }
 
 void Rd_InitCanvas(Canvas *c, uint8 *pixels, int pitch, int width, int height) {

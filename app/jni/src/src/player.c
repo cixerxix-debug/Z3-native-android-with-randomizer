@@ -243,7 +243,9 @@ void PlayerHandler_00_Ground_3() {  // 8781a0
 
   if (!Link_HandleToss()) {
     Link_HandleAPress();
-    if ((link_state_bits | link_grabbing_wall) == 0 && link_unk_master_sword == 0 && link_player_handler_state != kPlayerState_StartDash) {
+    if ((link_state_bits | link_grabbing_wall) == 0 && link_unk_master_sword == 0 &&
+        // US fix for item dash / spin speed: no Y or B while starting a dash.
+        (link_player_handler_state != kPlayerState_StartDash || (enhanced_features0 & kFeatures0_Jp10Glitches))) {
       Link_HandleYItem();
       // Ensure we're not handling potions. Things further
       // down don't assume this and change the module indexes randomly.
@@ -1659,7 +1661,9 @@ void PlayerHandler_04_Swimming() {  // 87963b
   link_spin_attack_step_counter = 0;
   link_state_bits = 0;
   link_picking_throw_state = 0;
-  if (!link_item_flippers)
+  // US fix for fake flippers: JP 1.0 lets Link swim until the splash kicks
+  // him out, so he can escape through a screen transition.
+  if (!link_item_flippers && !(enhanced_features0 & kFeatures0_Jp10Glitches))
     return;
 
   if (!(swimcoll_var7[0] | swimcoll_var7[1])) {
@@ -2936,7 +2940,9 @@ void DoSwordInteractionWithTiles_Mirror() {  // 87a95c
     if (flag_block_link_menu)
       return;
     Mirror_SaveRoomData();
-    if (sound_effect_1 != 60) {
+    // US fix for mirror block erase: JP 1.0 clears the moving-block indices
+    // even when the mirror only beeps.
+    if (sound_effect_1 != 60 || (enhanced_features0 & kFeatures0_Jp10Glitches)) {
       index_of_changable_dungeon_objs[0] = 0;
       index_of_changable_dungeon_objs[1] = 0;
     }

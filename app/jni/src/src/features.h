@@ -46,6 +46,10 @@ enum {
   kFeatures0_SwitchLRLimit = 32768,
 
   kFeatures0_DimFlashes = 65536,
+
+  // JP 1.0 behaviour that the US version patched out: fake flippers, item
+  // dash / spin speed / superspeed, mirror block erase.
+  kFeatures0_Jp10Glitches = 131072,
 };
 
 #define enhanced_features0 (*(uint32*)(g_ram+0x64c))
