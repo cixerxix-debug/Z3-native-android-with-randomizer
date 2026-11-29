@@ -1,0 +1,148 @@
+name: Bug report
+description: Report a crash, glitch, wrong item/logic, tracker or hint problem
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more of this you fill in, the faster it can be reproduced and fixed.
+        Game files live in `Android/data/com.cixerxix.z3randomizer/files/` on your device.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      description: What kind of problem is it?
+      options:
+        - Item placement / logic (item unreachable, softlock, wrong requirement)
+        - Item tracker (map screen)
+        - Hint tiles
+        - NPC / quest / shop behavior (e.g. Blacksmith, fairies, shops)
+        - Crash or freeze
+        - Graphics / audio
+        - Controls / input
+        - ROM setup / first launch
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: From Android Settings > Apps > zelda3 randomizer, or the APK/release you installed.
+      placeholder: "1.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game mode
+      options:
+        - Randomizer
+        - Randomizer (debug)
+        - Original
+    validations:
+      required: true
+
+  - type: input
+    id: seed
+    attributes:
+      label: Seed
+      description: Shown on the file select screen (randomizer files only).
+      placeholder: "R1234567"
+
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "Anbernic RG Rotate, Android 14"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+      description: If you know how the original game or alttpr.com behaves here, say so.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps from a save or file start, as far as you know them.
+      placeholder: |
+        1. Go to ...
+        2. Talk to / pick up ...
+        3. Transition to ...
+        4. See problem
+    validations:
+      required: true
+
+  - type: textarea
+    id: location-state
+    attributes:
+      label: Location and items at the time
+      description: |
+        Where were you (Light/Dark World, area, dungeon, room)? Which relevant items did you have
+        (e.g. Moon Pearl, Magic Mirror, gloves, Flippers, crystals/pendants)? A screenshot of the
+        item tracker is ideal.
+      placeholder: "Dark World, Village of Outcasts. Had Moon Pearl, Titan's Mitt, no Mirror."
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Happened once
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Spoiler log, save file and screenshots
+      description: |
+        Drag and drop files here. Most useful, in order:
+        - **Spoiler log** for the seed: `files/spoilers/` (needed for any item/logic/hint issue)
+        - **Save file** right before the problem: `files/saves/sram.dat` (zip it if GitHub refuses the extension)
+        - **Screenshots or a short video**
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Crash log (crashes/freezes only)
+      description: |
+        If you can, connect the device and run `adb logcat -d > log.txt` right after the crash,
+        then attach `log.txt` or paste the relevant part here.
+      render: text
+
+  - type: textarea
+    id: ini
+    attributes:
+      label: Changed settings (optional)
+      description: Any lines you changed in `files/zelda3.ini` (aspect ratio, controls, audio, DebugMode, ...).
+      render: ini
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this has not been reported yet.
+          required: true
