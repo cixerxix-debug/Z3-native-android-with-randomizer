@@ -1146,6 +1146,25 @@ void Sprite_WishPond3(int k) {
     flag_is_link_immobilized = 0;
     if (sprite_delay_main[k] || Sprite_CheckIfLinkIsBusy())
       return;
+    if (Rando_IsActive()) {
+      // z3randomizer FairyPond_Init (Restrict_Ponds): no item menu, the fairy
+      // takes the first empty bottle.
+      if (!Sprite_CheckDamageToLink_same_layer(k))
+        return;
+      sprite_head_dir[k] = 0;
+      for (int b = 0; b < 4; b++) {
+        if (link_bottle_info[b] == 2) {
+          sprite_ai_state[k] = 2;
+          link_direction_facing = 0;
+          flag_is_link_immobilized = 1;
+          choice_in_multiselect_box = 0x1c + b;
+          return;
+        }
+      }
+      sprite_ai_state[k] = 10;
+      Sprite_ShowMessageUnconditional(kRandoMsg_PondNoBottle);
+      return;
+    }
     if (Sprite_ShowMessageOnContact(k, 0x14a) & 0x100) {
       sprite_ai_state[k] = 1;
       Link_ResetProperties_A();
@@ -10180,6 +10199,26 @@ void SmithyFrog_Draw(int k) {  // 86b339
   SpriteDraw_Shadow(k, &info);
 }
 
+// Randomizer: the smiths hand over the Blacksmith item as soon as the dwarf is
+// home, without the tempering dialogue or the 10 rupees.
+static void Smithy_RandoGiveItem(void) {
+  sram_progress_indicator_3 |= 32;
+  if (Rando_NpcFlag2(kRandoNpc2_SmithSword))
+    return;
+  Rando_SetNpcFlag2(kRandoNpc2_SmithSword);
+  item_receipt_method = 0;
+  Link_ReceiveItem(Rando_ItemAt(kRL_Blacksmith, 2), 0);
+}
+
+// Same conditions as Sprite_ShowSolicitedMessage, without the message.
+static bool Smithy_LinkTalks(int k) {
+  static const uint8 kFacing[4] = {4, 6, 0, 2};
+  if (!Sprite_CheckDamageToLink_same_layer(k) || Sprite_CheckIfLinkIsBusy() ||
+      !(filtered_joypad_L & 0x80) || sprite_delay_aux4[k] || link_auxiliary_state == 2)
+    return false;
+  return link_direction_facing == kFacing[Sprite_DirectionToFaceLink(k, NULL)];
+}
+
 void Smithy_Main(int k) {  // 86b34e
   Smithy_Draw(k);
   sprite_z_vel[k] -= 2;
@@ -10215,6 +10254,12 @@ void Smithy_Main(int k) {  // 86b34e
         Sprite_ShowMessageUnconditional(0xe4);
         sprite_delay_aux1[k] = 96;
         sprite_C[k]++;
+      } else if (Rando_IsActive() && (sram_progress_indicator_3 & 0x20) &&
+                 !(sram_progress_indicator_3 & 0x80) && !Rando_NpcFlag2(kRandoNpc2_SmithSword)) {
+        if (Smithy_LinkTalks(k)) {
+          sprite_delay_aux4[k] = 64;
+          Smithy_RandoGiveItem();
+        }
       } else if (sram_progress_indicator_3 & 0x20) {
         if (Sprite_ShowSolicitedMessage(k, 0xd8) & 0x100) {
           sprite_ai_state[k]++;
@@ -10225,9 +10270,11 @@ void Smithy_Main(int k) {  // 86b34e
       }
     } else {
       if (BYTE(link_y_coord) < 0xc2) {
-        Sprite_ShowMessageUnconditional(0xe0);
         sprite_ai_state[k] = 10;
-        flag_is_link_immobilized++;
+        if (!Rando_IsActive()) {
+          Sprite_ShowMessageUnconditional(0xe0);
+          flag_is_link_immobilized++;
+        }
       }
     }
     break;
@@ -10241,7 +10288,22 @@ void Smithy_Main(int k) {  // 86b34e
     }
     break;
   case 2:  // HandleTemperingChoice
-    if (choice_in_multiselect_box == 0) {
+    if (choice_in_multiselect_box == 0 && Rando_IsActive() && !(sram_progress_indicator_3 & 0x80)) {
+      // z3randomizer GetSmithSword with SmithItemMode = 1 (alttpr default,
+      // "quick item give"): the Blacksmith item right away for 10 rupees.
+      sprite_ai_state[k] = 0;
+      if (Rando_NpcFlag2(kRandoNpc2_SmithSword)) {
+        Sprite_ShowMessageUnconditional(0xdb);
+      } else if (link_rupees_goal < 10) {
+        Sprite_ShowMessageUnconditional(0xdc);
+        sound_effect_2 = 0x3c;  // error sound
+      } else {
+        link_rupees_goal -= 10;
+        Rando_SetNpcFlag2(kRandoNpc2_SmithSword);
+        item_receipt_method = 0;
+        Link_ReceiveItem(Rando_ItemAt(kRL_Blacksmith, 2), 0);
+      }
+    } else if (choice_in_multiselect_box == 0) {
       if (Rando_IsActive() ? !Rando_NpcFlag2(kRandoNpc2_SmithSword) : link_sword_type < 3) {
         Sprite_ShowMessageUnconditional(0xda);
         sprite_ai_state[k] = 3;
@@ -10315,6 +10377,8 @@ void Smithy_Main(int k) {  // 86b34e
     sprite_ai_state[k] = 11;
     follower_indicator = 0;
     sprite_graphics[k] = 4;
+    if (Rando_IsActive())
+      Smithy_RandoGiveItem();
     break;
   }
   case 11:  // Smithy_CopiouslyThankful
@@ -11249,6 +11313,13 @@ void SpritePrep_Zelda_bounce(int k) {  // 86c06c
     sprite_state[k] = 0;
     return;
   }
+  // Randomizer: Zelda's graphics would replace those of the current follower
+  // (e.g. the dwarf after save & quit to the sanctuary). She has no role in
+  // the randomizer, so she stays away while Link has another follower.
+  if (Rando_IsActive() && follower_indicator != 0 && follower_indicator != 1) {
+    sprite_state[k] = 0;
+    return;
+  }
   sprite_ignore_projectile[k]++;
   sprite_D[k] = sprite_head_dir[k] = Sprite_DirectionToFaceLink(k, NULL) ^ 3;
   uint8 bak0 = follower_indicator;
@@ -11516,7 +11587,16 @@ void Sprite_HappinessPond(int k) {  // 86c44c
     }
     break;
   case 1:
-    if (choice_in_multiselect_box == 0) {
+    if (choice_in_multiselect_box == 0 && Rando_IsActive()) {
+      // alttpr "Capacity Upgrade": +5 bombs or +5 arrows for a flat 100
+      // rupees, 7 times each. Skip the amount menu and toss 100 at once.
+      if (link_rupees_goal < 100)
+        goto show_later_msg;
+      flag_is_link_immobilized = 1;
+      sprite_D[k] = 100;
+      sprite_head_dir[k] = 3;  // biggest rupee toss animation
+      sprite_ai_state[k] = 3;
+    } else if (choice_in_multiselect_box == 0) {
       int i = (link_bomb_upgrades | link_arrow_upgrades) != 0;
       sprite_graphics[k] = i * 2;
       WORD(dialogue_number[0]) = WORD(kHappinessPondCostHex[i * 2]);

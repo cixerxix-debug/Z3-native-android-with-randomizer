@@ -121,6 +121,8 @@ uint8 Rando_BossFallingPrize(int palace, uint8 vanilla);
 bool Rando_MapPrizeCollected(bool crystal_list, uint8 vanilla_bit, bool vanilla);
 bool Rando_MedallionOpens(int area, uint8 medallion);
 void Rando_PatchRoomObjects(int room, uint8 *data, size_t max_len);
+const uint8 *Rando_RoomLayout(int room, const uint8 *data, size_t max_len);
+const uint8 *Rando_RoomChestTable(const uint8 *table, int size, int *out_size);
 enum { kRandoFlag_Debug = 1 };
 void Rando_InitNewSave(uint8 *sram, int32 seed, bool debug);
 bool Rando_IsDebug(void);
@@ -132,6 +134,8 @@ void RandoWarp_Open(void);
 void RandoWarp_Update(uint16 joypad);
 void RandoWarp_Draw(uint8 *pixels, int pitch, int width, int height);
 bool Rando_LoadHintText(int msg, uint8 *dst);
+// Randomizer-only dialogue (ids past the original game's messages).
+enum { kRandoMsg_PondNoBottle = 0x1f0 };
 
 // Settings menu shown after naming a new file.
 void RandoMenu_Open(int slot);

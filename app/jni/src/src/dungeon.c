@@ -2268,9 +2268,10 @@ const uint8 *GetDefaultRoomLayout(int i) {
 
 const uint8 *GetDungeonRoomLayout(int i) {
   uint8 *p = (uint8 *)(kDungeonRoom + kDungeonRoomOffs[i]);
+  size_t avail = kDungeonRoom_SIZE - kDungeonRoomOffs[i] < 256 ? kDungeonRoom_SIZE - kDungeonRoomOffs[i] : 256;
   if (i == 0x116)  // randomizer: pyramid fairy chests
-    Rando_PatchRoomObjects(i, p, kDungeonRoom_SIZE - kDungeonRoomOffs[i] < 256 ? kDungeonRoom_SIZE - kDungeonRoomOffs[i] : 256);
-  return p;
+    Rando_PatchRoomObjects(i, p, avail);
+  return Rando_RoomLayout(i, p, avail);  // randomizer: waterfall fairy chests
 }
 
 static inline void WriteAttr1(int j, uint16 attr) {
@@ -5738,8 +5739,9 @@ uint8 OpenChestForItem(uint8 tile, int *chest_position) {  // 81eb66
   } else {
     const uint8 *chest_data;
     int i;
-    chest_data = kDungeonRoomChests;
-    for (i = 0; i < kDungeonRoomChests_SIZE; i += 3, chest_data += 3) {
+    int chest_size;
+    chest_data = Rando_RoomChestTable(kDungeonRoomChests, kDungeonRoomChests_SIZE, &chest_size);
+    for (i = 0; i < chest_size; i += 3, chest_data += 3) {
       chest_room = *(uint16 *)chest_data;
       if ((chest_room & 0x7fff) == dungeon_room_index && --chest_idx < 0) {
         data = Rando_ChestItem(dungeon_room_index, chest_idx_org, chest_data[2]);

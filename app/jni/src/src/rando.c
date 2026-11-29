@@ -112,10 +112,13 @@ uint8 Rando_ItemAt(uint32 addr, uint8 vanilla) {
   return vanilla;
 }
 
+// Rooms of the ROM chest table (0xE96C, 3 bytes per chest; item byte at
+// 0xE96E + 3 * k). As in z3randomizer/alttpr, the unused entries 6/7 belong to
+// the Pyramid Fairy (0x116) and 22/33 to the Waterfall Fairy (0x114).
 static const uint16 kRomChestRooms[168] = {
-  0x032, 0x055, 0x071, 0x0a8, 0x113, 0x0a9, 0x016, 0x016, 0x037, 0x036, 0x10b, 0x073,
-  0x067, 0x07e, 0x058, 0x058, 0x057, 0x057, 0x01f, 0x07e, 0x09e, 0x077, 0x005, 0x0b9,
-  0x074, 0x0b8, 0x104, 0x0fe, 0x075, 0x10c, 0x068, 0x085, 0x103, 0x13d, 0x02e, 0x12d,
+  0x032, 0x055, 0x071, 0x0a8, 0x113, 0x0a9, 0x116, 0x116, 0x037, 0x036, 0x10b, 0x073,
+  0x067, 0x07e, 0x058, 0x058, 0x057, 0x057, 0x01f, 0x07e, 0x09e, 0x077, 0x114, 0x0b9,
+  0x074, 0x0b8, 0x104, 0x0fe, 0x075, 0x10c, 0x068, 0x085, 0x103, 0x114, 0x02e, 0x12d,
   0x0b3, 0x03f, 0x05f, 0x0ae, 0x087, 0x108, 0x106, 0x11c, 0x10a, 0x0aa, 0x027, 0x027,
   0x059, 0x0db, 0x0db, 0x0dc, 0x0cb, 0x065, 0x044, 0x045, 0x0b6, 0x024, 0x0b7, 0x0b7,
   0x0d6, 0x014, 0x0d5, 0x0d5, 0x0d5, 0x0d5, 0x004, 0x03a, 0x02a, 0x02a, 0x01a, 0x01a,
@@ -436,6 +439,69 @@ void Rando_PatchRoomObjects(int room, uint8 *data, size_t max_len) {
   }
 }
 
+// Waterfall of Wishing (room 0x114): alttpr's Rom::setWishingWellChests remodels
+// the room to hold two chests. Stored as edits of the original 205-byte layout
+// (offsets into the original; |old| is checked before anything is changed).
+typedef struct { uint8 pos, del, ins; uint8 old[6], new_[6]; } RoomEdit;
+static const RoomEdit kWaterfallEdits[] = {
+  {12, 1, 1, {0xb0}, {0xb1}},
+  {16, 1, 1, {0x01}, {0x81}},
+  {18, 1, 1, {0xd2}, {0xda}},
+  {20, 3, 0, {0xfc, 0xbd, 0x05}, {0}},
+  {30, 1, 1, {0xb0}, {0xb1}},
+  {33, 1, 1, {0xd2}, {0xda}},
+  {37, 4, 1, {0x03, 0xfd, 0x1d, 0x07}, {0x83}},
+  {59, 6, 6, {0x28, 0xb8, 0x3d, 0x50, 0xb8, 0x3d}, {0x31, 0xc6, 0xf9, 0x49, 0xc6, 0xf9}},
+  {75, 1, 1, {0xe1}, {0xe8}},
+  {78, 1, 1, {0xe1}, {0xe8}},
+  {191, 0, 6, {0}, {0xfc, 0xbd, 0x85, 0xfd, 0x1d, 0x87}},
+};
+enum { kWaterfallRoomLen = 205 };
+
+const uint8 *Rando_RoomLayout(int room, const uint8 *data, size_t max_len) {
+  static uint8 patched[kWaterfallRoomLen];
+  static int state;  // 0 untried, 1 ok, -1 layout did not match
+  if (room != 0x114 || !Rando_IsActive())
+    return data;
+  if (state == 0) {
+    state = -1;
+    if (max_len < kWaterfallRoomLen || data[kWaterfallRoomLen - 2] != 0xff || data[kWaterfallRoomLen - 1] != 0xff)
+      return data;
+    size_t n = 0, src = 0;
+    for (size_t e = 0; e < sizeof(kWaterfallEdits) / sizeof(kWaterfallEdits[0]); e++) {
+      const RoomEdit *ed = &kWaterfallEdits[e];
+      if (memcmp(data + ed->pos, ed->old, ed->del))
+        return data;
+      memcpy(patched + n, data + src, ed->pos - src);
+      n += ed->pos - src;
+      memcpy(patched + n, ed->new_, ed->ins);
+      n += ed->ins;
+      src = ed->pos + ed->del;
+    }
+    memcpy(patched + n, data + src, kWaterfallRoomLen - src);
+    n += kWaterfallRoomLen - src;
+    if (n != kWaterfallRoomLen)
+      return data;
+    state = 1;
+  }
+  return state == 1 ? patched : data;
+}
+
+// The room chest table (kDungeonRoomChests: room word, item) only has the
+// original game's chests. Randomizer saves add the two Pyramid Fairy and the
+// two Waterfall Fairy chests; their items come from Rando_ChestItem.
+const uint8 *Rando_RoomChestTable(const uint8 *table, int size, int *out_size) {
+  static uint8 buf[600];
+  static const uint8 kExtra[] = {0x16, 0x01, 0x08, 0x16, 0x01, 0x25, 0x14, 0x01, 0x12, 0x14, 0x01, 0x12};
+  *out_size = size;
+  if (!Rando_IsActive() || size + (int)sizeof(kExtra) > (int)sizeof(buf))
+    return table;
+  memcpy(buf, table, size);
+  memcpy(buf + size, kExtra, sizeof(kExtra));
+  *out_size = size + sizeof(kExtra);
+  return buf;
+}
+
 // Initial save contents for a new randomizer file (Open mode). |debug|
 // gives Link every item (dungeon prizes and keys still have to be found).
 void Rando_InitNewSave(uint8 *sram, int32 seed, bool debug) {
@@ -522,6 +588,8 @@ void Rando_WarpToEntrance(uint8 entrance, bool dark_world) {
 static const char *HintFor(int msg) {
   if (!Rando_IsActive())
     return NULL;
+  if (msg == kRandoMsg_PondNoBottle)
+    return "Whoa, bucko!\nNo empty bottles.";
   for (int i = 0; i < kVtNumHintTiles; i++)
     if (g_result.hint_msg[i] == msg && g_result.hint_text[i][0])
       return g_result.hint_text[i];

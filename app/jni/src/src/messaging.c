@@ -792,6 +792,15 @@ void Death_Func15(bool count_as_death) {  // 89f50f
     if (!link_item_moon_pearl)
       ForceNonbunnyStatus();
   }
+  // Randomizer (z3randomizer DoWorldFix): the frog turns into the dwarf when
+  // Link restarts in the light world, and back when he restarts in the dark
+  // world. This is how alttpr's logic gets the Blacksmith without the mirror.
+  if (Rando_IsActive()) {
+    if (!savegame_is_darkworld && follower_indicator == 7)
+      follower_indicator = 8;
+    else if (savegame_is_darkworld && follower_indicator == 8)
+      follower_indicator = 7;
+  }
   if (dungeon_room_index == 0)
     player_is_indoors = 0;
 
