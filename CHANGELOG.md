@@ -3,7 +3,7 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
-## v1.4 (unreleased)
+## v1.4 (2026-11-30)
 
 ### What changed for players
 - **Randomizer, chests:** a chest holding a Progressive Sword gave the Cane of Byrna instead when Link already had a sword (seed R2310750, Hookshot Cave). Other randomizer-only chest items, such as bomb and arrow capacity upgrades, could also turn into the wrong item. Chests now give the item that's placed there.
