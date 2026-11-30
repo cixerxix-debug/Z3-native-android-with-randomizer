@@ -3,6 +3,21 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
+## v1.3 (unreleased)
+
+### What changed for players
+- **Randomizer, boss items:** after picking up a boss item that isn't a heart container, Link stayed frozen and couldn't walk to the pendant or crystal. Fixed.
+- **Randomizer, crystals:** picking up a crystal locked the game with Link holding it up. Crystals now work like pendants: Link holds the crystal until the victory fanfare finishes, then returns to the entrance.
+- **Randomizer, pause menu:** pressing Y to swap shovel/flute (or boomerangs, bows, mushroom/powder) froze the game with the menu scrolling endlessly. Fixed.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `56471e1` | Boss heart pickup (receipt method 2) only cleared `flag_is_link_immobilized` for item 0x3e, so a randomized boss item left Link frozen; now cleared for any item in a boss heart room (`Rando_IsBossHeartRoom`). Crystals set the immobilize flag to 2, which makes `Ancilla22_ItemReceipt` skip its timer and wait for the maiden cutscene that the randomizer skips; now 1, and the receipt waits for the fanfare (APUI00) like pendants. The menu Y swap called `Hud_RefreshIcon`, which resets `overworld_map_state` (the menu state) to 0 and restarts the slide-in; now `Hud_UpdateEquippedItem`. | `ancilla.c`, `misc.c`, `hud.c`, `rando.c/.h` |
+
+### Testing notes
+- Found from a live RAM dump of the frozen game on the device (root, `/proc/<pid>/mem`). Dump to a file on the device and `adb pull` it; piping `su -c dd` through `adb exec-out` mangles the bytes.
+
 ## v1.2 (2026-11-29)
 
 ### What changed for players
