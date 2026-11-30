@@ -187,12 +187,20 @@ uint8 Rando_HeartPieceOutdoorItem(uint16 area, uint16 link_x, uint8 vanilla) {
   return Rando_ItemAt(a, vanilla);
 }
 
+static const uint16 kBossHeartRooms[10] = {0xc8, 0x33, 0x07, 0x5a, 0x06, 0x29, 0xac, 0xde, 0x90, 0xa4};
+
 uint8 Rando_BossHeartItem(uint16 room, uint8 vanilla) {
-  static const uint16 kRooms[10] = {0xc8, 0x33, 0x07, 0x5a, 0x06, 0x29, 0xac, 0xde, 0x90, 0xa4};
   for (int i = 0; i < 10; i++)
-    if (kRooms[i] == room)
+    if (kBossHeartRooms[i] == room)
       return Rando_ItemAt(0x180150 + i, vanilla);
   return vanilla;
+}
+
+bool Rando_IsBossHeartRoom(uint16 room) {
+  for (int i = 0; i < 10; i++)
+    if (kBossHeartRooms[i] == room)
+      return true;
+  return false;
 }
 
 uint8 Rando_KeyDropItem(uint16 room, uint8 vanilla) {

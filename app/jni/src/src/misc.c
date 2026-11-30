@@ -764,7 +764,11 @@ void AncillaAdd_ItemReceipt(uint8 ain, uint8 yin, int chest_pos) {  // 8985e8
   if (ancilla < 0)
     return;
 
-  flag_is_link_immobilized = (link_receiveitem_index == 0x20) ? 2 : 1;
+  // 2 makes Ancilla22_ItemReceipt skip its timer and wait for the crystal
+  // maiden cutscene. Randomizer games skip that cutscene, so a crystal is
+  // held up and timed out like a pendant instead (otherwise Link stays
+  // holding the crystal forever).
+  flag_is_link_immobilized = (link_receiveitem_index == 0x20 && !Rando_SkipCrystalCutscene()) ? 2 : 1;
   uint8 t;
 
   int j = link_receiveitem_index;

@@ -86,6 +86,7 @@ uint8 Rando_ChestItem(int room, int ordinal, uint8 vanilla);
 uint8 Rando_HeartPieceIndoorItem(uint16 room, uint16 link_x, uint8 vanilla);
 uint8 Rando_HeartPieceOutdoorItem(uint16 area, uint16 link_x, uint8 vanilla);
 uint8 Rando_BossHeartItem(uint16 room, uint8 vanilla);
+bool Rando_IsBossHeartRoom(uint16 room);
 // Torch dash keys (Desert, GT) and the Hera basement key.
 uint8 Rando_KeyDropItem(uint16 room, uint8 vanilla);
 

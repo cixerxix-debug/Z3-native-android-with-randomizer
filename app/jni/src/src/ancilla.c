@@ -3401,7 +3401,11 @@ void Ancilla22_ItemReceipt(int k) {  // 88c38a
   if (a == 0)
     goto label_a;
   if (a == 1) {
-    if (ancilla_item_to_link[k] != 0x37 && ancilla_item_to_link[k] != 0x38 && ancilla_item_to_link[k] != 0x39 || zelda_read_apui00() == 0)
+    // Pendants (and randomizer crystals, which skip the maiden cutscene) hold
+    // here until the victory fanfare has finished.
+    bool waits = ancilla_item_to_link[k] == 0x37 || ancilla_item_to_link[k] == 0x38 || ancilla_item_to_link[k] == 0x39 ||
+                 ancilla_item_to_link[k] == 0x20 && Rando_SkipCrystalCutscene();
+    if (!waits || zelda_read_apui00() == 0)
       goto endif_6;
     ancilla_aux_timer[k]++;
   }
@@ -3447,6 +3451,12 @@ endif_11:
   } else if (a == 0x22 || a == 0x23) {
     Palette_Load_LinkArmorAndGloves();
   }
+  // Randomizer: the boss heart container (receipt method 2) can be any item.
+  // Only the 0x3e branch above unfreezes Link for method 2, so without this
+  // Link stays immobilized and can't walk to the dungeon prize.
+  if (a != 0x3e && ancilla_step[k] == 2 && player_is_indoors && Rando_IsActive() &&
+      Rando_IsBossHeartRoom(dungeon_room_index))
+    flag_is_link_immobilized = 0;
 
   ancilla_type[k] = 0;
   flag_unk1 = 0;

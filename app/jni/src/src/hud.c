@@ -635,7 +635,10 @@ void Hud_NormalMenu() {  // 8ddf15
   if ((filtered_joypad_H & kJoypadH_Y) && !(enhanced_features0 & kFeatures0_SwitchLR)) {
     if (Rando_InventorySwap(hud_cur_item)) {
       sound_effect_2 = 32;
-      Hud_RefreshIcon();
+      // Not Hud_RefreshIcon: it sets overworld_map_state (the menu's state)
+      // to 0, which restarts the menu slide-in and scrolls BG3 forever. The
+      // HUD box is rebuilt when the menu closes.
+      Hud_UpdateEquippedItem();
     }
   }
 
