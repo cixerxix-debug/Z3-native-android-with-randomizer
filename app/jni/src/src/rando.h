@@ -101,6 +101,17 @@ bool Rando_HandleReceiveItem(uint8 item);
 int Rando_HeartBeepTimer(void);  // 0 = no beep
 // Inventory screen: Y pressed on the given item slot. Returns true if handled.
 bool Rando_InventorySwap(uint8 hud_slot);
+// True if both items of a shared slot are owned, i.e. Y swaps them.
+bool Rando_CanInventorySwap(uint8 hud_slot);
+// Capacity upgrade by |steps| levels of 5 (bombs) / 5 (arrows), refilled to
+// the new maximum. Sets dialogue_number[0] for messages 0x96/0x97.
+void Rando_CapacityUpgrade(bool bombs, int steps);
+
+// rando_itemgfx.c: item graphics built at runtime (kReceiveItemGfx codes from
+// kRandoItemGfx_First on) and the item menu's Y-button badges.
+enum { kRandoItemGfx_First = 0x39 };
+bool RandoItemGfx_Build(uint8 gfx, uint8 *dst);
+void RandoInvBadges_Draw(uint8 *pixels, int pitch, int width, int height);
 
 // Dungeon prizes (pendants/crystals can be in any dungeon).
 bool Rando_PrizeOwned(int palace, bool vanilla);

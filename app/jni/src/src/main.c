@@ -193,6 +193,8 @@ static void DrawPpuFrameWithPerf() {
     RandoTracker_Draw(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
   else if (main_module_index == 1 && submodule_index >= 5)
     RandoMenu_DrawFileSelect(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
+  else
+    RandoInvBadges_Draw(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
   if (g_dump_frame) {
     g_dump_frame = false;
     DumpFrame(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);

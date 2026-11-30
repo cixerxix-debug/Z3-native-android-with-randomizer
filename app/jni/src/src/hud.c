@@ -280,6 +280,13 @@ static int Hud_GetItemPosition(int item) {
   }
 }
 
+// Randomizer: tilemap offset (HUDXY) of the top left tile of the item menu
+// box that shows |item| (a hud_cur_item value), or -1.
+int Hud_ItemBoxTilemapOffset(int item) {
+  int pos = Hud_GetItemPosition(item);
+  return (pos < 0 || pos >= kHudItemCount) ? -1 : kHudItemInVramPtr[pos];
+}
+
 static void Hud_GotoPrevItem(uint8 *item, uint8 first_item_index) {
   if (hud_inventory_order[0] != 0) {
     int pos = Hud_GetItemPosition(*item);

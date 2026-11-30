@@ -18,6 +18,7 @@ enum kHudItems {
 };
 
 void Hud_RefreshIcon();
+int Hud_ItemBoxTilemapOffset(int item);
 uint8 CheckPalaceItemPosession();
 void Hud_FloorIndicator();
 void Hud_RemoveSuperBombIndicator();

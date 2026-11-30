@@ -66,8 +66,8 @@ const uint8 kWishPond2_OamFlags[0xb0] = {
   6,    1, 2, 1, 2, 2, 1, 2, 2, 4, 1, 1, 4, 2, 1, 4,
   2,    2, 4, 4, 4, 2, 1, 4, 1, 2, 2, 1, 2, 2, 1, 1,
   4,    4, 1, 2, 2, 4, 4, 4, 2, 5, 2, 1,
-  // rando: 0x4c-0xaf
-  2, 2, 4, 4, 0xff, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  // rando: 0x4c-0xaf (0x51-0x54 capacity upgrades)
+  2, 2, 4, 4, 0xff, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1,
   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
   1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
   4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
@@ -25527,7 +25527,7 @@ void ShopItem_Bee(int k) {  // 9ef322
 // icons are written into OBJ tiles 0x1c0-0x1d3, which in this room only hold
 // the big fairy that the original rupee toss summons (not used in the shop).
 enum { kCapShop_BombTile = 0xc0, kCapShop_ArrowTile = 0xc2 };
-enum { kCapShop_BombIcon = 0x27, kCapShop_ArrowIcon = 0x43 };  // single bomb / arrow gfx
+enum { kCapShop_BombIcon = 0x51, kCapShop_ArrowIcon = 0x53 };  // +5 bombs / +5 arrows
 
 static void CapacityShop_UploadIcon(uint8 tile, uint8 item) {
   static uint8 icons[2][0x80];
@@ -25578,17 +25578,8 @@ void ShopItem_RandoCapacityUpgrade(int k) {
   if (*level >= 7) {
     ShopItem_PlayBeep(k);
   } else if (ShopItem_HandleCost(100)) {
-    static const uint8 kMaxBombsHex[8] = {0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50};
-    static const uint8 kMaxArrowsHex[8] = {0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70};
-    int i = ++*level;
-    if (bombs) {
-      dialogue_number[0] = link_bomb_filler = kMaxBombsHex[i];
-      Sprite_ShowMessageUnconditional(0x96);
-    } else {
-      dialogue_number[0] = link_arrow_filler = kMaxArrowsHex[i];
-      Sprite_ShowMessageUnconditional(0x97);
-    }
-    Hud_RefreshIcon();
+    Rando_CapacityUpgrade(bombs, 1);
+    Sprite_ShowMessageUnconditional(bombs ? 0x96 : 0x97);
   } else {
     Sprite_ShowMessageUnconditional(0x17c);
     ShopItem_PlayBeep(k);

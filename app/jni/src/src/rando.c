@@ -241,6 +241,20 @@ static void SwordUpgrade(uint8 level) {
     link_sword_type = level;
 }
 
+// Bomb capacity 10..40 in steps of 5, then 50 (kMaxBombsForLevel); arrows
+// 30..70. The hex values are for the decimal number in messages 0x96/0x97.
+void Rando_CapacityUpgrade(bool bombs, int steps) {
+  static const uint8 kMaxBombsHex[8] = {0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50};
+  static const uint8 kMaxArrowsHex[8] = {0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70};
+  uint8 *level = bombs ? &link_bomb_upgrades : &link_arrow_upgrades;
+  *level = (*level + steps > 7) ? 7 : *level + steps;
+  if (bombs)
+    dialogue_number[0] = link_bomb_filler = kMaxBombsHex[*level];
+  else
+    dialogue_number[0] = link_arrow_filler = kMaxArrowsHex[*level];
+  Hud_RefreshIcon();
+}
+
 static uint16 DungeonMask(int palace) {
   return palace < 2 ? 0xc000 : 0x8000 >> palace;
 }
@@ -315,6 +329,12 @@ bool Rando_HandleReceiveItem(uint8 j) {
     link_arrow_upgrades = 7;
     link_arrow_filler = 70;
     return true;
+  case 0x51: case 0x52:  // bomb capacity +5 / +10
+    Rando_CapacityUpgrade(true, j == 0x51 ? 1 : 2);
+    return true;
+  case 0x53: case 0x54:  // arrow capacity +5 / +10
+    Rando_CapacityUpgrade(false, j == 0x53 ? 1 : 2);
+    return true;
   case 0x4e: case 0x4f:
     NoDowngrade(&link_magic_consumption, j == 0x4e ? 1 : 2);
     link_magic_filler = 0x80;
@@ -328,25 +348,34 @@ bool Rando_HandleReceiveItem(uint8 j) {
   return false;
 }
 
-bool Rando_InventorySwap(uint8 hud_slot) {
+bool Rando_CanInventorySwap(uint8 hud_slot) {
   if (!Rando_IsActive())
     return false;
   uint8 swap = SAVE(kRandoSave_InvSwap), swap2 = SAVE(kRandoSave_InvSwap2);
   switch (hud_slot) {
+  case 1: return (swap2 & 0xc0) == 0xc0;            // bow / silver bow
+  case 2: return (swap & 0xc0) == 0xc0;             // blue / red boomerang
+  case 5: return (swap & 0x30) == 0x30;             // mushroom / powder
+  case 13: return (swap & 0x04) && (swap & 0x03);   // shovel / flute
+  }
+  return false;
+}
+
+bool Rando_InventorySwap(uint8 hud_slot) {
+  if (!Rando_CanInventorySwap(hud_slot))
+    return false;
+  uint8 swap = SAVE(kRandoSave_InvSwap);
+  switch (hud_slot) {
   case 1:  // bow
-    if ((swap2 & 0xc0) != 0xc0) return false;
     link_item_bow = ((link_item_bow - 1) ^ 2) + 1;
     return true;
   case 2:  // boomerang
-    if ((swap & 0xc0) != 0xc0) return false;
     link_item_boomerang ^= 3;
     return true;
   case 5:  // mushroom / powder
-    if ((swap & 0x30) != 0x30) return false;
     link_item_mushroom ^= 3;
     return true;
   case 13:  // shovel / flute
-    if (!(swap & 0x04) || !(swap & 0x03)) return false;
     if (link_item_flute != 1)
       link_item_flute = 1;
     else

@@ -3,6 +3,7 @@
 #include "snes/snes_regs.h"
 #include "overworld.h"
 #include "load_gfx.h"
+#include "rando.h"
 #include "player.h"
 #include "sprite.h"
 #include "assets.h"
@@ -563,6 +564,8 @@ void WriteTo4BPPBuffer_at_7F4000(uint8 a) {  // 80d4db
 // four 4bpp tiles (top-left, top-right, bottom-left, bottom-right).
 void DecodeItemGfxTo(uint8 a, uint8 *dst) {
   static uint8 buf[0x1000];
+  if (RandoItemGfx_Build(a, dst))
+    return;
   uint8 y = (a == 0x23 || a >= 0x37) ? 0x5d :
             (a == 0xc || a >= 0x24) ? 0x5c : 0x5b;
   Decomp_spr(buf + 0x600, y);
@@ -584,6 +587,10 @@ void DecodeAnimatedSpriteTile_Rando(uint8 a) {
 }
 
 void DecodeAnimatedSpriteTile_variable(uint8 a) {  // 80d4ed
+  if (a >= kRandoItemGfx_First) {  // randomizer-only item graphics
+    DecodeItemGfxTo(a, &g_ram[0x9000] + 0x2d40);
+    return;
+  }
   uint8 y = (a == 0x23 || a >= 0x37) ? 0x5d :
             (a == 0xc || a >= 0x24) ? 0x5c : 0x5b;
   Decomp_spr(&g_ram[0x14600], y);
