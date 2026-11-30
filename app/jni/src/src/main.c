@@ -193,6 +193,8 @@ static void DrawPpuFrameWithPerf() {
     RandoTracker_Draw(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
   else if (main_module_index == 1 && submodule_index >= 5)
     RandoMenu_DrawFileSelect(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
+  else if (RandoTracker_CoverScreen())
+    RandoTracker_DrawCover(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
   else
     RandoInvBadges_Draw(pixel_buffer, pitch, g_snes_width * render_scale, g_snes_height * render_scale);
   if (g_dump_frame) {
@@ -508,28 +510,26 @@ int main(int argc, char** argv) {
     }
     // Randomizer: the map button opens the item tracker instead of the map.
     {
-      static uint16 prev_inputs;
-      static bool mask_x;
+      static uint16 prev_inputs, mask;
       uint16 pressed = inputs & ~prev_inputs;
       prev_inputs = inputs;
+      if (!RandoTracker_IsOpen() && RandoTracker_Tick())
+        mask = inputs;
       if (!RandoTracker_IsOpen() && (pressed & 0x200) && submodule_index == 0 &&
           (main_module_index == 7 || main_module_index == 9 || main_module_index == 11) &&
           Rando_IsActive()) {
         RandoTracker_Open();
-        mask_x = true;
+        mask = inputs;  // the X press is the tracker's (or the dungeon map's), not the game's
       }
       if (RandoTracker_IsOpen()) {
         RandoTracker_Update(inputs);
+        mask = inputs;  // buttons held when it closes don't reach the game
         DrawPpuFrameWithPerf();
         SDL_Delay(16);
         continue;
       }
-      if (mask_x) {  // don't let the held X reach the game after closing
-        if (inputs & 0x200)
-          inputs &= ~0x200;
-        else
-          mask_x = false;
-      }
+      mask &= inputs;  // released buttons are let through again
+      inputs &= ~mask;
     }
     // Debug saves: L+R opens the dungeon warp menu during normal play.
     if (!RandoWarp_IsOpen() && (inputs & 0xc00) == 0xc00 && submodule_index == 0 &&

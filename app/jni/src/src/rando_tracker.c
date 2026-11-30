@@ -127,10 +127,29 @@ enum {
   kTrkGrey = 0x606060,
 };
 
+// Tabs, cycled with L/R. The game's own dungeon map is a fourth tab while
+// Link is in a dungeon.
+enum { kTab_Light, kTab_Dark, kTab_Dungeons, kTab_DungeonMap };
+static const char *const kTabNames[4] = {"Light World", "Dark World", "Dungeons", "Dungeon Map"};
+
+// Map spot of each dungeon by palace index (cur_palace_index_x2 >> 1).
+static const char *const kPalaceSpot[14] = {
+  "Hyrule Castle", "Hyrule Castle", "Eastern Palace", "Desert Palace", "Agahnim's Tower",
+  "Swamp Palace", "Palace of Darkness", "Misery Mire", "Skull Woods", "Ice Palace",
+  "Tower of Hera", "Thieves' Town", "Turtle Rock", "Ganon's Tower",
+};
+
+// Where Link last stood on the overworld, to place him on the map while he
+// is inside a house, cave or dungeon.
+static struct { bool valid; uint8 world; uint16 x, y; } g_link_ow;
+static int g_reopen_tab = -1;  // reopen the tracker on this tab (after the dungeon map)
+static bool g_cover_map_start;  // black out the game until the dungeon map fades in
+
 static struct {
   bool open;
-  int tab;     // 0 light world, 1 dark world, 2 dungeons
+  int tab;     // kTab_*
   int cursor;  // index into kSpots
+  uint32 frames;  // blink timer (the game's frame_counter is paused while the tracker is open)
   uint16 last_joypad;
   int repeat;
   // resolved location lists
@@ -192,7 +211,7 @@ static uint32 CountsColor(Counts c) {
 
 // ---------------------------------------------------------------------------
 // World map image, rendered from the game's own map graphics.
-enum { kMapSize = 224 };
+enum { kMapSize = 192, kMapX = 32, kMapY = 15 };  // inside the menu frame
 static uint32 g_map_img[2][kMapSize * kMapSize];
 static bool g_map_ready[2];
 
@@ -290,17 +309,141 @@ bool RandoTracker_IsOpen(void) {
   return g_trk.open;
 }
 
-void RandoTracker_Open(void) {
+// The same check the game makes before opening its dungeon map (X button).
+static bool CanOpenDungeonMap(void) {
+  return main_module_index == 7 && submodule_index == 0 &&
+         BYTE(cur_palace_index_x2) != 0xff && BYTE(dungeon_room_index) != 0;
+}
+
+static int NumTabs(void) {
+  return CanOpenDungeonMap() ? 4 : 3;
+}
+
+static int FindSpot(const char *title) {
+  for (int s = 0; s < kNumSpots; s++)
+    if (!strcmp(kSpots[s].title, title))
+      return s;
+  return -1;
+}
+
+// Link's position in tracker coordinates (0..1500 per world).
+static bool LinkOnMap(int *world, int *x, int *y) {
+  if (!player_is_indoors && main_module_index == 9) {
+    *world = savegame_is_darkworld != 0;
+    *x = link_x_coord * 1500 / 4096, *y = link_y_coord * 1500 / 4096;
+    return true;
+  }
+  if (g_link_ow.valid) {
+    *world = g_link_ow.world;
+    *x = g_link_ow.x * 1500 / 4096, *y = g_link_ow.y * 1500 / 4096;
+    return true;
+  }
+  int p = BYTE(cur_palace_index_x2);
+  int s = (player_is_indoors && p != 0xff && (p >> 1) < 14) ? FindSpot(kPalaceSpot[p >> 1]) : -1;
+  if (s < 0)
+    return false;
+  *world = kSpots[s].world, *x = kSpots[s].x, *y = kSpots[s].y;
+  return true;
+}
+
+// Puts the cursor on the spot of the current tab nearest to (x, y).
+static void CursorNear(int x, int y) {
+  int best = -1, bd = 1 << 30;
+  for (int s = 0; s < kNumSpots; s++) {
+    if (kSpots[s].world != g_trk.tab) continue;
+    int d = abs(kSpots[s].x - x) + abs(kSpots[s].y - y);
+    if (d < bd) bd = d, best = s;
+  }
+  if (best >= 0)
+    g_trk.cursor = best;
+}
+
+static void OpenTab(int tab) {
   ResolveSpots();
   Rando_TrackerUpdate();
   g_trk.open = true;
   g_trk.last_joypad = 0xffff;
-  bool dungeon = player_is_indoors && BYTE(cur_palace_index_x2) != 0xff;
-  g_trk.tab = dungeon ? 2 : (savegame_is_darkworld ? 1 : 0);
-  if (g_trk.tab < 2 && kSpots[g_trk.cursor].world != g_trk.tab) {
-    for (int s = 0; s < kNumSpots; s++)
-      if (kSpots[s].world == g_trk.tab) { g_trk.cursor = s; break; }
+  g_trk.tab = tab;
+  int world, x, y;
+  if (tab <= kTab_Dark) {
+    if (LinkOnMap(&world, &x, &y) && world == tab)
+      CursorNear(x, y);
+    else if (kSpots[g_trk.cursor].world != tab)
+      CursorNear(kSpots[g_trk.cursor].x, kSpots[g_trk.cursor].y);
   }
+}
+
+static void StartGameDungeonMap(void) {
+  overworld_map_state = 0;
+  submodule_index = 3;
+  saved_module_for_menu = main_module_index;
+  main_module_index = 14;
+}
+
+// The map button: the game's dungeon map in a dungeon (as in the original
+// game; L/R lead from there to the tracker), otherwise the map of the world
+// Link is in (for houses and caves, the world he entered them from).
+void RandoTracker_Open(void) {
+  if (CanOpenDungeonMap()) {
+    StartGameDungeonMap();
+    return;
+  }
+  int world, x, y;
+  OpenTab(LinkOnMap(&world, &x, &y) ? world : (savegame_is_darkworld != 0));
+}
+
+// Hands over from the tracker to the game's dungeon map.
+static void OpenGameDungeonMap(void) {
+  g_trk.open = false;
+  // Skip the game's fade-out of the dungeon (DungMap_Backup): the tracker is
+  // what's on screen. The map then fades in from black as usual.
+  INIDISP_copy = 1;
+  g_cover_map_start = true;
+  StartGameDungeonMap();
+}
+
+void RandoTracker_ReopenAfterDungeonMap(bool forward) {
+  g_reopen_tab = forward ? kTab_Light : kTab_Dungeons;
+}
+
+bool RandoTracker_ReopenPending(void) {
+  return g_reopen_tab >= 0;
+}
+
+// True while the game screen would flash between the tracker and the
+// dungeon map: before the map has started fading in, and on the frame the
+// game is back before the tracker reopens.
+bool RandoTracker_CoverScreen(void) {
+  if (g_cover_map_start) {
+    if (main_module_index == 14 && submodule_index == 3 && overworld_map_state < 2)
+      return true;
+    g_cover_map_start = false;
+  }
+  return g_reopen_tab >= 0 && main_module_index == 7;
+}
+
+void RandoTracker_DrawCover(uint8 *pixels, int pitch, int width, int height) {
+  for (int y = 0; y < height; y++)
+    memset(pixels + y * pitch, 0, width * 4);
+}
+
+bool RandoTracker_Tick(void) {
+  if (main_module_index <= 5) {  // title, file select, loading a game
+    g_link_ow.valid = false;
+    g_reopen_tab = -1;
+    return false;
+  }
+  if (!player_is_indoors && main_module_index == 9) {
+    g_link_ow.valid = true;
+    g_link_ow.world = savegame_is_darkworld != 0;
+    g_link_ow.x = link_x_coord, g_link_ow.y = link_y_coord;
+  }
+  if (g_reopen_tab >= 0 && main_module_index == 7 && submodule_index == 0) {
+    OpenTab(g_reopen_tab);
+    g_reopen_tab = -1;
+    return true;
+  }
+  return false;
 }
 
 static void MoveCursor(int dx, int dy) {
@@ -324,6 +467,7 @@ static void MoveCursor(int dx, int dy) {
 
 void RandoTracker_Update(uint16 joypad) {
   enum { kB = 1, kSel = 4, kStart = 8, kUp = 16, kDown = 32, kLeft = 64, kRight = 128, kX = 0x200, kL = 0x400, kR = 0x800 };
+  g_trk.frames++;
   uint16 pressed = joypad & ~g_trk.last_joypad;
   if (joypad & 0xf0 && joypad == g_trk.last_joypad) {
     if (++g_trk.repeat >= 16) {
@@ -339,19 +483,17 @@ void RandoTracker_Update(uint16 joypad) {
     return;
   }
   if (pressed & (kL | kR)) {
-    g_trk.tab = (g_trk.tab + ((pressed & kR) ? 1 : 2)) % 3;
-    if (g_trk.tab < 2 && kSpots[g_trk.cursor].world != g_trk.tab) {
-      // keep the cursor at the same place when switching worlds
-      int best = 0, bd = 1 << 30;
-      for (int s = 0; s < kNumSpots; s++) {
-        if (kSpots[s].world != g_trk.tab) continue;
-        int d = abs(kSpots[s].x - kSpots[g_trk.cursor].x) + abs(kSpots[s].y - kSpots[g_trk.cursor].y);
-        if (d < bd) bd = d, best = s;
-      }
-      g_trk.cursor = best;
+    int n = NumTabs();
+    g_trk.tab = (g_trk.tab + ((pressed & kR) ? 1 : n - 1)) % n;
+    if (g_trk.tab == kTab_DungeonMap) {
+      OpenGameDungeonMap();
+      return;
     }
+    // keep the cursor at the same place when switching worlds
+    if (g_trk.tab <= kTab_Dark && kSpots[g_trk.cursor].world != g_trk.tab)
+      CursorNear(kSpots[g_trk.cursor].x, kSpots[g_trk.cursor].y);
   }
-  if (g_trk.tab < 2) {
+  if (g_trk.tab <= kTab_Dark) {
     if (pressed & kUp) MoveCursor(0, -1);
     if (pressed & kDown) MoveCursor(0, 1);
     if (pressed & kLeft) MoveCursor(-1, 0);
@@ -364,15 +506,30 @@ static void DrawDot(Canvas *c, int x, int y, int size, uint32 color) {
   Rd_FillRect(c, x - size / 2, y - size / 2, size, size, color);
 }
 
+// Tab strip on the top edge of the frame: "<L  Previous  Current  Next  R>",
+// so it's clear what L and R lead to.
+static void DrawTabStrip(Canvas *c) {
+  int n = NumTabs();
+  const char *prev = kTabNames[(g_trk.tab + n - 1) % n], *cur = kTabNames[g_trk.tab];
+  const char *next = kTabNames[(g_trk.tab + 1) % n];
+  static const char kL[] = GF_LEFT "L  ", kR[] = "  R" GF_RIGHT, kGap[] = "  ";  // widest: 243 px
+  int w = Rd_GameTextWidth(kL) + Rd_GameTextWidth(prev) + Rd_GameTextWidth(kGap) +
+          Rd_GameTextWidth(cur) + Rd_GameTextWidth(kGap) + Rd_GameTextWidth(next) +
+          Rd_GameTextWidth(kR);
+  int bx = (256 - w - 8) / 2;
+  Rd_FillRect(c, bx, 0, w + 8, 15, 0x000000);
+  int x = Rd_DrawGameText(c, bx + 4, -1, kL, kGF_White, kGF_Navy);
+  x = Rd_DrawGameText(c, x, -1, prev, kGF_Grey, kGF_DimOutline);
+  x = Rd_DrawGameText(c, x, -1, kGap, kGF_Grey, kGF_DimOutline);
+  x = Rd_DrawGameText(c, x, -1, cur, kGF_Gold, kGF_Black);
+  x = Rd_DrawGameText(c, x, -1, kGap, kGF_Grey, kGF_DimOutline);
+  x = Rd_DrawGameText(c, x, -1, next, kGF_Grey, kGF_DimOutline);
+  Rd_DrawGameText(c, x, -1, kR, kGF_White, kGF_Navy);
+}
+
 static void DrawMapTab(Canvas *c) {
-  const int mx = 16, my = 0;
+  const int mx = kMapX, my = kMapY;
   BlitMap(c, g_trk.tab, mx, my);
-  // Link
-  if (!player_is_indoors && main_module_index != 11 && ((savegame_is_darkworld != 0) == (g_trk.tab == 1)) && (frame_counter & 16)) {
-    int lx = mx + link_x_coord * kMapSize / 4096, ly = my + link_y_coord * kMapSize / 4096;
-    Rd_FillRect(c, lx - 2, ly, 5, 1, 0xffffff);
-    Rd_FillRect(c, lx, ly - 2, 1, 5, 0xffffff);
-  }
   for (int s = 0; s < kNumSpots; s++) {
     if (kSpots[s].world != g_trk.tab)
       continue;
@@ -380,17 +537,19 @@ static void DrawMapTab(Canvas *c) {
     int x = mx + kSpots[s].x * kMapSize / 1500, y = my + kSpots[s].y * kMapSize / 1500;
     DrawDot(c, x, y, dungeon ? 6 : 4, CountsColor(SpotCounts(s)));
   }
+  // Link: a flashing white square the size of a location dot.
+  int world, lx, ly;
+  if (LinkOnMap(&world, &lx, &ly) && world == g_trk.tab && (g_trk.frames & 16))
+    DrawDot(c, mx + lx * kMapSize / 1500, my + ly * kMapSize / 1500, 4, 0xffffff);
   // Cursor
   const TrackerSpot *cur = &kSpots[g_trk.cursor];
   int cx = mx + cur->x * kMapSize / 1500, cy = my + cur->y * kMapSize / 1500;
-  uint32 cc = (frame_counter & 8) ? 0xffffff : 0x000000;
+  uint32 cc = (g_trk.frames & 8) ? 0xffffff : 0x000000;
   Rd_FillRect(c, cx - 6, cy - 6, 13, 1, cc);
   Rd_FillRect(c, cx - 6, cy + 6, 13, 1, cc);
   Rd_FillRect(c, cx - 6, cy - 6, 1, 13, cc);
   Rd_FillRect(c, cx + 6, cy - 6, 1, 13, cc);
-  // Info label for the spot under the cursor. It sits on the edge of the
-  // screen away from the cursor (top or bottom) and only shades the map, so
-  // every part of the map stays visible.
+  // Status bar under the map: the spot under the cursor.
   Counts n = SpotCounts(g_trk.cursor);
   char total[16], avail[24] = "", locked[24] = "";
   snprintf(total, sizeof(total), "  %d/%d", n.checked, n.checked + n.avail + n.unavail);
@@ -398,25 +557,22 @@ static void DrawMapTab(Canvas *c) {
   if (n.unavail) snprintf(locked, sizeof(locked), "  %d locked", n.unavail);
   int w = Rd_GameTextWidth(cur->title) + Rd_GameTextWidth(total) +
           Rd_GameTextWidth(avail) + Rd_GameTextWidth(locked);
-  if (w > 244) {  // shorten for the longest names
+  if (w > 236) {  // shorten for the longest names
     if (n.avail) snprintf(avail, sizeof(avail), "  %d open", n.avail);
     w = Rd_GameTextWidth(cur->title) + Rd_GameTextWidth(total) +
         Rd_GameTextWidth(avail) + Rd_GameTextWidth(locked);
   }
-  int bw = w + 8, bx = (256 - bw) / 2, by = cy >= 112 ? 1 : 224 - 17;
-  Rd_ShadeRect(c, bx, by, bw, 16);
-  int x = Rd_DrawGameText(c, bx + 4, by + 1, cur->title, kGF_White, kGF_Navy);
-  x = Rd_DrawGameText(c, x, by + 1, total, kGF_Grey, kGF_DimOutline);
-  if (n.avail) x = Rd_DrawGameText(c, x, by + 1, avail, kGF_Green, kGF_Black);
-  if (n.unavail) Rd_DrawGameText(c, x, by + 1, locked, kGF_Red, kGF_Black);
+  int x = (256 - w) / 2, by = my + kMapSize - 1;  // ink ends above the frame line
+  x = Rd_DrawGameText(c, x, by, cur->title, kGF_White, kGF_Navy);
+  x = Rd_DrawGameText(c, x, by, total, kGF_Grey, kGF_DimOutline);
+  if (n.avail) x = Rd_DrawGameText(c, x, by, avail, kGF_Green, kGF_Black);
+  if (n.unavail) Rd_DrawGameText(c, x, by, locked, kGF_Red, kGF_Black);
 }
 
+// Rows fit inside the menu frame, below the tab strip.
 static void DrawDungeonsTab(Canvas *c) {
-  Rd_FillRect(c, 0, 0, 256, 224, 0x101830);
-  Rd_DrawGameText(c, 4, -1, "Dungeons", kGF_Gold, kGF_Black);
-  Rd_DrawGameText(c, 144, -1, "L R Tab    " GF_X " Close", kGF_Grey, kGF_DimOutline);
   for (int d = 0; d < kNumDungeons; d++) {
-    int y = 14 + d * 16;
+    int y = 17 + d * 15;
     int region = FindRegion(kDungeons[d].region);
     Counts chests = {0}, boss = {0};
     int keys_total = 0, keys_found = 0, prize_loc = -1, bigkey_loc = -1;
@@ -443,43 +599,43 @@ static void DrawDungeonsTab(Canvas *c) {
         bigkey_loc = l;
     }
     if (d & 1)
-      Rd_FillRect(c, 0, y - 1, 256, 16, 0x18223c);
+      Rd_FillRect(c, 8, y - 1, 240, 15, 0x101830);
     // prize
     if (prize_loc >= 0) {
       int it = Rando_TrackerItem(prize_loc);
       uint8 gfx_item = it == I_PendantOfCourage ? 0x37 : it == I_PendantOfWisdom ? 0x38 :
                        it == I_PendantOfPower ? 0x39 : 0x20;
-      DrawItemIcon(c, 2, y - 1, gfx_item, Rando_TrackerState(prize_loc) == kTrack_Checked);
+      DrawItemIcon(c, 8, y - 1, gfx_item, Rando_TrackerState(prize_loc) == kTrack_Checked);
     }
     bool done = !chests.avail && !chests.unavail && !boss.avail && !boss.unavail;
-    Rd_DrawGameText(c, 22, y - 1, kDungeons[d].name, done ? kTrkGrey : kGF_White, kGF_Navy);
+    Rd_DrawGameText(c, 26, y - 1, kDungeons[d].name, done ? kTrkGrey : kGF_White, kGF_Navy);
     // boss
     if (boss.checked + boss.avail + boss.unavail) {
-      Rd_DrawGameText(c, 108, y - 1, "Boss", CountsColor(boss), kGF_Navy);
+      Rd_DrawGameText(c, 104, y - 1, "Boss", CountsColor(boss), kGF_Navy);
     } else if (d == 4 || d == 12) {
       bool beaten = d == 4 ? sram_progress_indicator >= 3 : (save_ow_event_info[0x5b] & 0x20) != 0;
-      Rd_DrawGameText(c, 108, y - 1, "Aga", beaten ? kTrkGrey : kGF_White, kGF_Navy);
+      Rd_DrawGameText(c, 104, y - 1, "Aga", beaten ? kTrkGrey : kGF_White, kGF_Navy);
     }
     // chests left
     char buf[16];
     int total = chests.checked + chests.avail + chests.unavail;
     snprintf(buf, sizeof(buf), "%d/%d", total - chests.checked, total);
-    Rd_DrawGameText(c, 140, y - 1, buf, CountsColor(chests), kGF_Navy);
+    Rd_DrawGameText(c, 134, y - 1, buf, CountsColor(chests), kGF_Navy);
     // small keys
     if (keys_total) {
-      DrawItemIcon(c, 174, y - 1, 0x24, keys_found == keys_total);
+      DrawItemIcon(c, 164, y - 1, 0x24, keys_found == keys_total);
       snprintf(buf, sizeof(buf), "%d/%d", keys_found, keys_total);
-      Rd_DrawGameText(c, 190, y - 1, buf, keys_found == keys_total ? kTrkGrey : kGF_White, kGF_Navy);
+      Rd_DrawGameText(c, 180, y - 1, buf, keys_found == keys_total ? kTrkGrey : kGF_White, kGF_Navy);
     }
     // big key
     if (bigkey_loc >= 0)
-      DrawItemIcon(c, 218, y - 1, 0x32, Rando_TrackerState(bigkey_loc) != kTrack_Checked);
+      DrawItemIcon(c, 208, y - 1, 0x32, Rando_TrackerState(bigkey_loc) != kTrack_Checked);
     // medallion for Misery Mire / Turtle Rock
     if (d == 10 || d == 11) {
       int ml = VtGen_FindLocation(d == 10 ? "Misery Mire Medallion" : "Turtle Rock Medallion");
       int it = ml >= 0 ? Rando_TrackerItem(ml) : -1;
       if (it >= 0)
-        DrawItemIcon(c, 236, y - 1, (uint8)kVtItems[it].byte, false);
+        DrawItemIcon(c, 228, y - 1, (uint8)kVtItems[it].byte, false);
     }
   }
 }
@@ -490,8 +646,10 @@ void RandoTracker_Draw(uint8 *pixels, int pitch, int width, int height) {
   Canvas c;
   Rd_InitCanvas(&c, pixels, pitch, width, height);
   Rd_FillRect(&c, 0, 0, 256, 224, 0x000000);
-  if (g_trk.tab < 2)
+  Rd_DrawMenuFrame(&c, 0, 0, 256, 224);  // first: its black inner half would clip the content
+  if (g_trk.tab <= kTab_Dark)
     DrawMapTab(&c);
   else
     DrawDungeonsTab(&c);
+  DrawTabStrip(&c);
 }

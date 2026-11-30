@@ -9,6 +9,7 @@
 static const uint8 *g_font, *g_font_widths;
 static uint8 g_hud_gfx[0x1000];  // HUD 2bpp sheet 0x6b (BG3 tiles 0x80-0xff)
 static uint32 g_border_pal[4];
+static uint32 g_menu_pal[4];  // HUD palette 7: the item menu's green border
 static bool g_gf_ready;
 
 static uint32 Bgr555ToRgb(uint16 c) {
@@ -25,6 +26,8 @@ static void GameFont_Init(void) {
   Decomp_spr(g_hud_gfx, 0x6b);
   for (int i = 0; i < 4; i++)  // BG3 palette 2, as used by the text box border
     g_border_pal[i] = Bgr555ToRgb(kHudPalData[2 * 4 + i]);
+  for (int i = 0; i < 4; i++)
+    g_menu_pal[i] = Bgr555ToRgb(kHudPalData[7 * 4 + i]);
   g_gf_ready = true;
 }
 
@@ -109,7 +112,7 @@ void Rd_DrawGameTextCentered(Canvas *c, int y, const char *s, uint32 fill, uint3
 }
 
 // Draws BG3 tile `t` (0x80..0xff) with SNES-style flip bits.
-static void DrawHudTile(Canvas *c, int x, int y, int t, bool hflip, bool vflip) {
+static void DrawHudTilePal(Canvas *c, int x, int y, int t, bool hflip, bool vflip, const uint32 *pal) {
   const uint8 *tp = g_hud_gfx + (t - 0x80) * 16;
   for (int row = 0; row < 8; row++) {
     const uint8 *p = tp + (vflip ? 7 - row : row) * 2;
@@ -117,9 +120,13 @@ static void DrawHudTile(Canvas *c, int x, int y, int t, bool hflip, bool vflip) 
       int b = hflip ? col : 7 - col;
       int idx = (p[0] >> b & 1) | (p[1] >> b & 1) << 1;
       if (idx)
-        Rd_FillRect(c, x + col, y + row, 1, 1, g_border_pal[idx]);
+        Rd_FillRect(c, x + col, y + row, 1, 1, pal[idx]);
     }
   }
+}
+
+static void DrawHudTile(Canvas *c, int x, int y, int t, bool hflip, bool vflip) {
+  DrawHudTilePal(c, x, y, t, hflip, vflip, g_border_pal);
 }
 
 // A text box like the game's dialogue window. x, y, w, h are in pixels;
@@ -140,6 +147,29 @@ void Rd_DrawGameBox(Canvas *c, int x, int y, int w, int h) {
         DrawHudTile(c, px, py, 0xf4, false, bottom);
       else if (left || right)
         DrawHudTile(c, px, py, 0xc8, right, false);
+    }
+  }
+}
+
+// A window frame like the item menu's (tiles 0xfb corner, 0xfc side, 0xf9
+// top in HUD palette 7). Only its 4 outer pixels are coloured; the rest of
+// the 8 pixel border is the black inside, as in the game. x, y, w, h are in
+// pixels and rounded down to whole tiles.
+void Rd_DrawMenuFrame(Canvas *c, int x, int y, int w, int h) {
+  GameFont_Init();
+  int tw = w >> 3, th = h >> 3;
+  if (tw < 2 || th < 2)
+    return;
+  for (int j = 0; j < th; j++) {
+    for (int i = 0; i < tw; i++) {
+      bool top = j == 0, bottom = j == th - 1, left = i == 0, right = i == tw - 1;
+      int px = x + i * 8, py = y + j * 8;
+      if ((top || bottom) && (left || right))
+        DrawHudTilePal(c, px, py, 0xfb, right, bottom, g_menu_pal);
+      else if (top || bottom)
+        DrawHudTilePal(c, px, py, 0xf9, false, bottom, g_menu_pal);
+      else if (left || right)
+        DrawHudTilePal(c, px, py, 0xfc, right, false, g_menu_pal);
     }
   }
 }

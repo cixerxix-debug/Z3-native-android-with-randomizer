@@ -127,6 +127,15 @@ bool RandoTracker_IsOpen(void);
 void RandoTracker_Open(void);
 void RandoTracker_Update(uint16 joypad);
 void RandoTracker_Draw(uint8 *pixels, int pitch, int width, int height);
+// Every frame: remembers Link's overworld position and reopens the tracker
+// after the game's dungeon map was left with L/R. Returns true if it opened.
+bool RandoTracker_Tick(void);
+// The game's dungeon map was closed with R (forward) or L.
+void RandoTracker_ReopenAfterDungeonMap(bool forward);
+bool RandoTracker_ReopenPending(void);
+// Black frames hiding the game screen between the tracker and the dungeon map.
+bool RandoTracker_CoverScreen(void);
+void RandoTracker_DrawCover(uint8 *pixels, int pitch, int width, int height);
 bool Rando_MapPrizeIcon(int palace, uint8 *chr, uint8 *attr);
 uint8 Rando_CrystalBit(int palace, uint8 vanilla);
 uint8 Rando_BossFallingPrize(int palace, uint8 vanilla);

@@ -1879,6 +1879,13 @@ static inline bool WantExitDungeonMap() {
 }
 
 void DungeonMap_HandleInput() {  // 8ae95b
+  // Randomizer: the dungeon map is a tab of the tracker; L/R go back to it.
+  if ((filtered_joypad_L & 0x30) && Rando_IsActive()) {
+    RandoTracker_ReopenAfterDungeonMap((filtered_joypad_L & 0x10) != 0);
+    overworld_map_state += 2;
+    dungmap_init_state = 0;
+    return;
+  }
   if (WantExitDungeonMap()) {
     overworld_map_state += 2;
     dungmap_init_state = 0;
@@ -2914,6 +2921,8 @@ void DungMap_FadeMapToBlack() {  // 8eda37
 
 void DungMap_RestoreOld() {  // 8eda79
   OrientLampLightCone();
+  if (RandoTracker_ReopenPending())  // going back to the tracker: no fade-in of the dungeon
+    INIDISP_copy = 0xe;
   if (++INIDISP_copy != 0xf)
     return;
   main_module_index = saved_module_for_menu;
