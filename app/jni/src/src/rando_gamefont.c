@@ -8,6 +8,7 @@
 
 static const uint8 *g_font, *g_font_widths;
 static uint8 g_hud_gfx[0x1000];  // HUD 2bpp sheet 0x6b (BG3 tiles 0x80-0xff)
+static uint8 g_menu_font[0x1000];  // HUD 2bpp sheet 0x69: the item menu's 8x8 font (BG3 tiles 0x100-0x17f)
 static uint32 g_border_pal[4];
 static uint32 g_menu_pal[4];  // HUD palette 7: the item menu's green border
 static bool g_gf_ready;
@@ -24,6 +25,7 @@ static void GameFont_Init(void) {
   g_font = FindIndexInMemblk(blk, 0).ptr;
   g_font_widths = FindIndexInMemblk(blk, 1).ptr;
   Decomp_spr(g_hud_gfx, 0x6b);
+  Decomp_spr(g_menu_font, 0x69);
   for (int i = 0; i < 4; i++)  // BG3 palette 2, as used by the text box border
     g_border_pal[i] = Bgr555ToRgb(kHudPalData[2 * 4 + i]);
   for (int i = 0; i < 4; i++)
@@ -149,6 +151,36 @@ void Rd_DrawGameBox(Canvas *c, int x, int y, int w, int h) {
         DrawHudTile(c, px, py, 0xc8, right, false);
     }
   }
+}
+
+// The game's small 8x8 text: the item menu's capital letters (sheet 0x69,
+// A-Z at tiles 0x50-0x69, colour 2 on a colour 3 cell) and the HUD digits
+// (sheet 0x6b tiles 0x10-0x19, colour 2 with a colour 3 shadow). Fixed 8
+// pixel advance; '.' is the menu font's dot moved down to the baseline.
+int Rd_DrawSmallText(Canvas *c, int x, int y, const char *s, uint32 fill, uint32 shadow) {
+  GameFont_Init();
+  for (; *s; s++, x += 8) {
+    const uint8 *tp;
+    int dy = 0;
+    bool is_digit = false;
+    if (*s >= 'A' && *s <= 'Z')
+      tp = g_menu_font + (0x50 + *s - 'A') * 16;
+    else if (*s >= '0' && *s <= '9')
+      tp = g_hud_gfx + (0x10 + *s - '0') * 16, is_digit = true;
+    else if (*s == '.')
+      tp = g_menu_font + 0x6a * 16, dy = 2;
+    else
+      continue;
+    for (int row = 0; row < 8; row++)
+      for (int col = 0; col < 8; col++) {
+        int idx = (tp[row * 2] >> (7 - col) & 1) | (tp[row * 2 + 1] >> (7 - col) & 1) << 1;
+        if (idx == 2)
+          Rd_FillRect(c, x + col, y + row + dy, 1, 1, fill);
+        else if (idx == 3 && is_digit)  // the letters' colour 3 is the whole cell
+          Rd_FillRect(c, x + col, y + row + dy, 1, 1, shadow);
+      }
+  }
+  return x;
 }
 
 // A window frame like the item menu's (tiles 0xfb corner, 0xfc side, 0xf9

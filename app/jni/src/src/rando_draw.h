@@ -51,5 +51,6 @@ int Rd_DrawGameText(Canvas *c, int x, int y, const char *s, uint32 fill, uint32 
 void Rd_DrawGameTextCentered(Canvas *c, int y, const char *s, uint32 fill, uint32 outline);
 void Rd_DrawGameBox(Canvas *c, int x, int y, int w, int h);
 void Rd_DrawMenuFrame(Canvas *c, int x, int y, int w, int h);
+int Rd_DrawSmallText(Canvas *c, int x, int y, const char *s, uint32 fill, uint32 shadow);
 void Rd_DrawGameDivider(Canvas *c, int x, int y, int w);
 void Rd_ShadeRect(Canvas *c, int x, int y, int w, int h);

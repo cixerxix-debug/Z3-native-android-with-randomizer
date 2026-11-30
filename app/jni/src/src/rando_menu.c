@@ -227,8 +227,7 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
     return;
   Canvas c;
   Rd_InitCanvas(&c, pixels, pitch, width, height);
-  Rd_DarkenAll(&c);
-  Rd_DrawGameBox(&c, 16, 16, 224, 192);
+  Rd_DrawGameBox(&c, 16, 16, 224, 192);  // over the file select screen at full brightness
   static uint8 anim;  // the game is paused while the menu is open
   anim++;
 
@@ -277,7 +276,9 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
                             GF_A " or Start  Begin    " GF_UP " Back", kGF_Grey, kGF_DimOutline);
 }
 
-// Show the seed of randomizer files on the file select screen.
+// Show the seed of randomizer files (and "JP 1.0" for JP files) on the file
+// select screen, in the game's small font in the free row under the hearts
+// (the hearts are BG tiles at x 144-223, rows y 72-87 for file 1).
 void RandoMenu_DrawFileSelect(uint8 *pixels, int pitch, int width, int height) {
   Canvas c = {pixels, pitch, width, height};
   c.scale = height / 224;
@@ -287,7 +288,7 @@ void RandoMenu_DrawFileSelect(uint8 *pixels, int pitch, int width, int height) {
   for (int slot = 0; slot < 3; slot++) {
     const char *label = Rando_SlotLabel(slot);
     if (label[0])
-      Rd_DrawGameText(&c, 176, 71 + slot * 32, label, kGF_Gold, kGF_Navy);
+      Rd_DrawSmallText(&c, 144, 88 + slot * 32, label, kGF_Gold, kGF_Black);
   }
 }
 
