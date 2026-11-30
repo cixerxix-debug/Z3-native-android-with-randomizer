@@ -3806,13 +3806,17 @@ void Link_PerformOpenChest() {  // 87b574
   bitfield_for_a_button = 0;
   int chest_position = -1;
   uint8 item = OpenChestForItem(index_of_interacting_tile, &chest_position);
-  if (sign8(item)) {
+  // 0xff means no item. (Randomizer chests can hold items 0x80-0xaf.)
+  if (item == 0xff) {
     item_receipt_method = 0;
     return;
   }
   assert(chest_position != -1);
   item_receipt_method = 1;
-  uint8 alt = kReceiveItemAlternates[item];
+  // The table only covers the original items 0-0x4b. Randomizer items read
+  // past its end: item 0x50 (Master Sword) read 0x18 and turned into the
+  // Cane of Byrna whenever Link already had a sword.
+  uint8 alt = item < countof(kReceiveItemAlternates) ? kReceiveItemAlternates[item] : 0xff;
   if (alt != 0xff) {
     uint16 ram_addr = kMemoryLocationToGiveItemTo[item];
     if (g_ram[ram_addr])
