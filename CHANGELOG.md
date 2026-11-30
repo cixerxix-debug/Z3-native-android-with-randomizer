@@ -3,7 +3,7 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
-## v1.3 (unreleased)
+## v1.3 (2026-11-29)
 
 ### What changed for players
 - **Randomizer, boss items:** after picking up a boss item that isn't a heart container, Link stayed frozen and couldn't walk to the pendant or crystal. Fixed.
