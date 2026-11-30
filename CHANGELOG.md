@@ -3,6 +3,20 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
+## v1.5 (unreleased)
+
+### What changed for players
+- **Randomizer, capacity upgrades:** bomb and arrow capacity upgrades have their own icons, a bomb or arrow marked "+5" or "+10". The Lake Hylia Capacity Upgrade shop shows them. A chest holding a capacity upgrade now raises capacity and refills bombs or arrows (this doesn't come up in the Default preset).
+- **Randomizer, item menu:** a small green Y button appears on the corner of an item box when Y swaps it with a second item you own: bow/silver bow, blue/red boomerang, mushroom/powder, shovel/flute. It's hidden when the SwitchLR option is on, because Y reorders items then.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `281e177` | New `rando_itemgfx.c`. `RandoItemGfx_Build` makes the icons for items 0x51-0x54 at runtime, so no art ships with the app: the bomb (gfx 0x13) or arrow (0x33) icon plus HUD digit tiles 0x90-0x99 from sheet 0x6b and a drawn "+". Text colours are the lightest and darkest colours of sprite palette 2. The items use new `kReceiveItemGfx` codes 0x39-0x3c (`kRandoItemGfx_First`), handled in `DecodeItemGfxTo` and `DecodeAnimatedSpriteTile_variable`. Items 0x51-0x54 are 16x16, palette 2, messages 0x96/0x97. `Rando_CapacityUpgrade` is shared by the shop and chest pickup. `RandoInvBadges_Draw` is a frame overlay: it finds each box through `Hud_ItemBoxTilemapOffset` and the PPU's BG3 scroll (the menu tilemap is at VRAM 0x6800). It's coloured from HUD palette 7 (Y box border) and shown when `Rando_CanInventorySwap` is true. | `rando_itemgfx.c`, `load_gfx.c`, `misc.c`, `ancilla.c`, `sprite_main.c`, `rando.c/.h`, `hud.c/.h`, `main.c` |
+
+### Testing notes
+- To test the icon builder without the game, compile `rando_itemgfx.c` with the NDK aarch64 clang against stubs for `DecodeItemGfxTo` / `Decomp_spr`, and run it from `/data/local/tmp`. Include `app/jni/SDL2/include` and add `#undef main` after including SDL.
+
 ## v1.4 (2026-11-30)
 
 ### What changed for players
