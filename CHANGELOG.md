@@ -3,6 +3,19 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
+## v1.4 (unreleased)
+
+### What changed for players
+- **Randomizer, chests:** a chest holding a Progressive Sword gave the Cane of Byrna instead when Link already had a sword (seed R2310750, Hookshot Cave). Other randomizer-only chest items, such as bomb and arrow capacity upgrades, could also turn into the wrong item. Chests now give the item that's placed there.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `2f6b3d8` | `Link_PerformOpenChest` indexed `kReceiveItemAlternates` (76 entries, items 0-0x4b) with randomizer items past its end. Item 0x50 (Master Sword, from a Progressive Sword) read 0x18 (Byrna) and was swapped in because the sword slot was non-zero. Items past the table now have no alternate. The "no item" check tests for 0xff instead of the sign bit, so items 0x80-0xaf aren't dropped. | `player.c` |
+
+### Testing notes
+- Room flags in a save are stored shifted: the in-room `dung_savegame_state_bits` value is `(save_dung_info[room] & 0xff0) << 4`, so NPC bit 0x4000 is 0x400 in the save word.
+
 ## v1.3 (2026-11-29)
 
 ### What changed for players
