@@ -31,12 +31,32 @@ as in the public snesrev/zelda3 repository.
 
 ## Playing
 
-* After naming a new file, choose **Randomizer** or **Original**.
-* The map button opens an item tracker instead of the world map (L/R switch
-  between Light World, Dark World and the dungeon list).
+* After naming a new file, choose a game mode: **Randomizer**, **Original (US)**
+  or **Original (JP 1.0)** (the unmodified game with the JP 1.0 glitches).
+* **Map screen:** in randomizer files the map button opens a map that tracks
+  items, framed like the game's own menus. L and R switch tabs: Light World,
+  Dark World and Dungeons; the tab names along the top show what L and R lead
+  to.
+  * Each location is a coloured square: green means everything left there can
+    be reached now, yellow some of it, red none of it, and grey means it's done.
+  * Move the cursor over a location to see its name and how many items are
+    left. A flashing white square marks Link; inside a house, cave or dungeon
+    it marks the entrance he used.
+  * The Dungeons tab lists every dungeon with its prize, boss, items left,
+    small keys and big key, and the medallion needed for Misery Mire and
+    Turtle Rock.
+  * The map button opens the map of the world you're in. In a dungeon it opens
+    the game's dungeon map, which is then one more tab: L or R there switches
+    to the other maps.
+* **Shared item slots:** Y in the item menu switches between the bows,
+  boomerangs, mushroom and powder, or shovel and flute. A small green Y button
+  on an item box shows that you own both items in that slot.
+* **Capacity upgrades:** the Lake Hylia fairy fountain is a shop that sells +5
+  bomb and +5 arrow capacity (100 rupees each, up to 7 times).
 * Hint tiles give alttpr-style hints.
 * A spoiler log for each seed is written to `Android/data/com.cixerxix.z3randomizer/files/spoilers/`.
-* The seed of each randomizer file is shown on the file select screen.
+* The seed of each randomizer file (and "JP 1.0" for JP files) is shown under
+  its hearts on the file select screen.
 
 ## Settings (`Android/data/com.cixerxix.z3randomizer/files/zelda3.ini`)
 
