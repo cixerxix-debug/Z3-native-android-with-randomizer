@@ -3,7 +3,7 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
-## v1.5 (unreleased)
+## v1.5 (2026-11-30)
 
 ### What changed for players
 - **Randomizer, capacity upgrades:** bomb and arrow capacity upgrades have their own icons, a bomb or arrow marked "+5" or "+10". The Lake Hylia Capacity Upgrade shop shows them. A chest holding a capacity upgrade now raises capacity and refills bombs or arrows (this doesn't come up in the Default preset).
