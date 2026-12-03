@@ -7,6 +7,7 @@
 #include "overworld.h"
 #include "messaging.h"
 #include "sprite.h"
+#include "rando_sprite.h"
 
 #define selectfile_R16 g_ram[0xc8]
 #define selectfile_R17 g_ram[0xc9]
@@ -57,8 +58,9 @@ void SelectFile_Func5_DrawOams(int k) {
   SetOamPlain(oam + 2, x - 5, y + 10, kSelectFile_Draw_ShieldChar[sign8(shield) ? 0 : shield], kSelectFile_Draw_Flags2[k], 2);
   if (sign8(shield))
     oam[2].y = 0xf0;
-  SetOamPlain(oam + 3, x, y + 0, 0, kSelectFile_Draw_Flags3[k], 2);
-  SetOamPlain(oam + 4, x, y + 8, 2, kSelectFile_Draw_Flags3[k] | 0x40, 2);
+  // Randomizer: each file's Link has its own characters (rando_sprite.c).
+  SetOamPlain(oam + 3, x, y + 0, RandoSprite_FileSelectChar(k, false), kSelectFile_Draw_Flags3[k], 2);
+  SetOamPlain(oam + 4, x, y + 8, RandoSprite_FileSelectChar(k, true), kSelectFile_Draw_Flags3[k] | 0x40, 2);
 }
 
 void SelectFile_Func6_DrawOams2(int k) {

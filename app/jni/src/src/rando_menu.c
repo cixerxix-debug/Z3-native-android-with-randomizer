@@ -4,6 +4,7 @@
 #include "rando_vt.h"
 #include "rando_font.h"
 #include "rando_draw.h"
+#include "rando_sprite.h"
 #include "zelda_rtl.h"
 #include "select_file.h"
 #include "config.h"
@@ -36,6 +37,9 @@ static struct {
   int slot;
   int row;
   int mode;  // kMode_*
+  int page;  // 0: game mode, 1: Link sprite (randomizer, only with .zspr files)
+  int sprite, sprite_count;  // 0 = default Link
+  int repeat;  // frames Left/Right has been held on the sprite page
   uint16 last_joypad;
   char status[64];
 } g_menu = {.mode = kMode_Rando};
@@ -50,6 +54,8 @@ void RandoMenu_Open(int slot) {
   g_menu.open = true;
   g_menu.slot = slot;
   g_menu.row = 0;
+  g_menu.page = 0;
+  g_menu.sprite_count = RandoSprite_Scan();
   g_menu.status[0] = 0;
   g_menu.last_joypad = 0xffff;  // ignore buttons still held from naming
 }
@@ -134,6 +140,16 @@ static void Confirm(void) {
     g_menu.open = false;
     return;
   }
+  if (g_menu.page == 0) {
+    if (g_menu.sprite_count > 0) {  // no files: no sprite page
+      if (g_menu.sprite > g_menu.sprite_count)
+        g_menu.sprite = 0;
+      g_menu.page = 1;
+      g_menu.status[0] = 0;
+      return;
+    }
+    g_menu.sprite = 0;
+  }
   static VtResult result;
   int32 seed = RandomSeed();
   bool ok = false;
@@ -147,15 +163,45 @@ static void Confirm(void) {
     return;
   }
   Rando_InitNewSave(sram, seed, g_menu.mode == kMode_RandoDebug && !g_config.rando_disable_debug);
+  uint32 sprite_hash = g_menu.page == 1 ? RandoSprite_Hash(g_menu.sprite) : 0;
+  for (int i = 0; i < 4; i++)
+    sram[kRandoSave_Sprite + i] = sprite_hash >> (i * 8);
   Intro_FixCksum(sram);
   ZeldaWriteSram();
   WriteSpoilerLog(seed, &result);
   g_menu.open = false;
 }
 
+static void SpritePage_Update(uint16 joypad, uint16 pressed) {
+  int n = g_menu.sprite_count + 1;  // + the default Link
+  int step = 0;
+  if (joypad & (kBtn_Left | kBtn_Right)) {
+    // Held: repeat after 20 frames, then every 4 (there can be hundreds).
+    int r = g_menu.repeat++;
+    if (r == 0 || (r >= 20 && (r - 20) % 4 == 0))
+      step = (joypad & kBtn_Left) ? -1 : 1;
+  } else {
+    g_menu.repeat = 0;
+  }
+  if (pressed & kBtn_L) step = -10;
+  if (pressed & kBtn_R) step = 10;
+  if (step)
+    g_menu.sprite = ((g_menu.sprite + step) % n + n) % n;
+  if (pressed & kBtn_B) {
+    g_menu.page = 0;
+    g_menu.status[0] = 0;
+  } else if (pressed & (kBtn_A | kBtn_Start)) {
+    Confirm();
+  }
+}
+
 void RandoMenu_Update(uint16 joypad) {
   uint16 pressed = joypad & ~g_menu.last_joypad;
   g_menu.last_joypad = joypad;
+  if (g_menu.page == 1) {
+    SpritePage_Update(joypad, pressed);
+    return;
+  }
   if (!pressed)
     return;
   g_menu.status[0] = 0;
@@ -222,6 +268,83 @@ void Rd_DrawTextCentered(Canvas *c, int y, const char *s, uint32 color) {
 }
 
 
+static uint32 Bgr555ToRgb(uint16 w) {
+  uint32 r = w & 31, g = w >> 5 & 31, b = w >> 10 & 31;
+  return (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+}
+
+// Draws a 16x16 cell of the Link sheet (two tiles per row, rows 0x200 apart).
+static void DrawLinkCell(Canvas *c, const uint8 *gfx, const uint16 *pal, int off, int x, int y, int s) {
+  for (int ty = 0; ty < 2; ty++) {
+    for (int tx = 0; tx < 2; tx++) {
+      const uint8 *t = gfx + off + ty * 0x200 + tx * 32;
+      for (int row = 0; row < 8; row++) {
+        for (int col = 0; col < 8; col++) {
+          int b = 7 - col;
+          int v = (t[row * 2] >> b & 1) | (t[row * 2 + 1] >> b & 1) << 1 |
+                  (t[16 + row * 2] >> b & 1) << 2 | (t[17 + row * 2] >> b & 1) << 3;
+          if (v)
+            Rd_FillRect(c, x + (tx * 8 + col) * s, y + (ty * 8 + row) * s, s, s, Bgr555ToRgb(pal[v - 1]));
+        }
+      }
+    }
+  }
+}
+
+// Link facing down (the game's poses 5-9: head 0x40, bodies 0x4c0/0x500/0x540).
+static void DrawLinkPreview(Canvas *c, const uint8 *gfx, const uint16 *pal, int x, int y, int s, int frame) {
+  static const uint16 kBodies[4] = {0x4c0, 0x500, 0x4c0, 0x540};
+  DrawLinkCell(c, gfx, pal, kBodies[frame & 3], x, y + 8 * s, s);
+  DrawLinkCell(c, gfx, pal, 0x40, x, y, s);
+}
+
+static void SpritePage_Draw(Canvas *c, uint8 anim) {
+  char buf[64];
+  snprintf(buf, sizeof(buf), "File %d  -  Link Sprite", g_menu.slot + 1);
+  Rd_DrawGameTextCentered(c, 26, buf, kGF_Gold, kGF_Black);
+  Rd_DrawGameDivider(c, 24, 42, 208);
+
+  // Name with arrows, shortened to fit the box.
+  char name[48];
+  snprintf(name, sizeof(name), "%s", RandoSprite_Name(g_menu.sprite));
+  for (int len = strlen(name); len > 3 && Rd_GameTextWidth(name) > 168; len--)
+    strcpy(name + len - 4, "...");
+  int w = Rd_GameTextWidth(name);
+  int x = (256 - w) / 2;
+  Rd_DrawGameText(c, x, 50, name, kGF_Gold, kGF_Navy);
+  int bump = (anim & 0x20) ? 2 : 0;
+  Rd_DrawGameText(c, x - 14 - bump, 50, GF_LEFT, kGF_Gold, kGF_Navy);
+  Rd_DrawGameText(c, x + w + 6 + bump, 50, GF_RIGHT, kGF_Gold, kGF_Navy);
+  const char *author = RandoSprite_Author(g_menu.sprite);
+  if (author[0]) {
+    snprintf(buf, sizeof(buf), "by %s", author);
+    for (int len = strlen(buf); len > 3 && Rd_GameTextWidth(buf) > 200; len--)
+      strcpy(buf + len - 4, "...");
+    Rd_DrawGameTextCentered(c, 66, buf, kGF_Grey, kGF_DimOutline);
+  }
+
+  // Green, blue and red mail, walking.
+  const uint8 *gfx;
+  const uint16 *pal;
+  if (RandoSprite_Preview(g_menu.sprite, &gfx, &pal)) {
+    for (int m = 0; m < 3; m++)
+      DrawLinkPreview(c, gfx, pal + m * 15, 76 + m * 36, 86, 2, anim >> 3);
+  } else {
+    Rd_DrawGameTextCentered(c, 104, "Can't read this file.", kGF_Red, kGF_Black);
+  }
+
+  Rd_DrawGameBox(c, 80, 144, 96, 24);
+  Rd_DrawGameTextCentered(c, 148, "Start Game", kGF_Gold, kGF_Navy);
+  if (g_menu.status[0]) {
+    Rd_DrawGameTextCentered(c, 172, g_menu.status, kGF_Red, kGF_Black);
+  } else {
+    snprintf(buf, sizeof(buf), "%d / %d", g_menu.sprite + 1, g_menu.sprite_count + 1);
+    Rd_DrawGameTextCentered(c, 170, buf, kGF_Grey, kGF_DimOutline);
+  }
+  Rd_DrawGameTextCentered(c, 186, GF_LEFT GF_RIGHT " Change  " GF_A " Begin  " GF_B " Back",
+                          kGF_Grey, kGF_DimOutline);
+}
+
 void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   if (!g_menu.open)
     return;
@@ -230,6 +353,10 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   Rd_DrawGameBox(&c, 16, 16, 224, 192);  // over the file select screen at full brightness
   static uint8 anim;  // the game is paused while the menu is open
   anim++;
+  if (g_menu.page == 1) {
+    SpritePage_Draw(&c, anim);
+    return;
+  }
 
   char buf[64];
   snprintf(buf, sizeof(buf), "File %d  -  New Game", g_menu.slot + 1);
@@ -264,7 +391,8 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   // Start button: a small text box of its own
   sel = g_menu.row == kRow_Start;
   Rd_DrawGameBox(&c, 80, 144, 96, 24);
-  Rd_DrawGameTextCentered(&c, 148, "Start Game", sel ? kGF_Gold : kGF_White, kGF_Navy);
+  bool has_sprite_page = g_menu.sprite_count > 0 && (g_menu.mode == kMode_Rando || g_menu.mode == kMode_RandoDebug);
+  Rd_DrawGameTextCentered(&c, 148, has_sprite_page ? "Next" : "Start Game", sel ? kGF_Gold : kGF_White, kGF_Navy);
   if (sel)
     Rd_DrawGameText(&c, 66, 148, ">", kGF_Gold, kGF_Black);
 
@@ -273,6 +401,7 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   else
     Rd_DrawGameTextCentered(&c, 186, g_menu.row == kRow_Mode ?
                             GF_LEFT GF_RIGHT " Change    " GF_DOWN " Next" :
+                            has_sprite_page ? GF_A " or Start  Next    " GF_UP " Back" :
                             GF_A " or Start  Begin    " GF_UP " Back", kGF_Grey, kGF_DimOutline);
 }
 

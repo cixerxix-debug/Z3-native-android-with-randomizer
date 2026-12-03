@@ -38,6 +38,10 @@ void Rando_MarkJp10Save(uint8 *sram) {
   sram[kRandoSave_Magic + 1] = 'P';
 }
 
+bool Rando_SaveHasRando(const uint8 *save) {
+  return SaveHasRando(save);
+}
+
 bool Rando_SaveIsJp10(const uint8 *save) {
   return save[kRandoSave_Magic] == 'J' && save[kRandoSave_Magic + 1] == 'P';
 }

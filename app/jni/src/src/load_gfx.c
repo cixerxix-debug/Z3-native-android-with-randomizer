@@ -1,3 +1,4 @@
+#include "rando_sprite.h"
 #include "zelda_rtl.h"
 #include "variables.h"
 #include "snes/snes_regs.h"
@@ -2169,11 +2170,13 @@ void Palette_LoadForFileSelect() {  // 9bef96
 }
 
 void Palette_LoadForFileSelect_Armor(int k, uint8 armor, uint8 gloves) {  // 9bf032
-  const uint16 *pal = kPalette_ArmorAndGloves + armor * 15;
+  // Randomizer: the colors of this file's Link sprite (k = file * 0x20).
+  const uint16 *gloves_color;
+  const uint16 *pal = RandoSprite_SlotPalette(k >> 5, &gloves_color) + armor * 15;
   for (int i = 0; i != 15; i++)
     aux_palette_buffer[k + 0x81 + i] = main_palette_buffer[k + 0x81 + i] = pal[i];
   if (gloves)
-    aux_palette_buffer[k + 0x8d] = main_palette_buffer[k + 0x8d] = kGlovesColor[gloves - 1];
+    aux_palette_buffer[k + 0x8d] = main_palette_buffer[k + 0x8d] = gloves_color[gloves - 1];
 }
 
 void Palette_LoadForFileSelect_Sword(int k, uint8 sword) {  // 9bf072

@@ -22,6 +22,7 @@ enum {
   kRandoSave_Flags = 0x4f9,
   kRandoSave_SmithSword = 0x4fa,   // sword level the smiths are holding
   kRandoSave_Checked = 0x420,      // 32 bytes: locations checked without a game flag
+  kRandoSave_Sprite = 0x440,       // uint32: Link sprite file (rando_sprite.c), 0 = default
 };
 
 enum {
@@ -151,6 +152,7 @@ bool Rando_IsDebug(void);
 // kRandoSave_Magic. They and randomizer saves get the JP 1.0 glitches.
 void Rando_MarkJp10Save(uint8 *sram);
 bool Rando_SaveIsJp10(const uint8 *save);
+bool Rando_SaveHasRando(const uint8 *save);
 bool Rando_WantsJp10Glitches(void);  // for the save in RAM
 void Rando_DebugTick(void);
 void Rando_WarpToEntrance(uint8 entrance, bool dark_world);

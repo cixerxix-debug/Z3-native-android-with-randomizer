@@ -20,6 +20,7 @@
 
 #include "zelda_rtl.h"
 #include "rando.h"
+#include "rando_sprite.h"
 #include "messaging.h"
 #include "misc.h"
 #ifdef __ANDROID__
@@ -323,6 +324,7 @@ int main(int argc, char** argv) {
   ParseConfigFile(config_file);
   LoadAssets();
   LoadLinkGraphics();
+  RandoSprite_Init();
 
   ZeldaInitialize();
   g_zenv.ppu->extraLeftRight = UintMin(g_config.extended_aspect_ratio, kPpuExtraLeftRight);
@@ -542,8 +544,10 @@ int main(int argc, char** argv) {
       continue;
     }
 
+    RandoSprite_Update();
     SDL_LockMutex(g_audio_mutex);
     bool is_replay = ZeldaRunFrame(inputs);
+    RandoSprite_FileSelectTiles();
     Rando_DebugTick();
     SDL_UnlockMutex(g_audio_mutex);
 
