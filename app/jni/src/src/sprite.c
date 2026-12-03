@@ -1547,14 +1547,17 @@ void SpriteDraw_Shadow_custom(int k, PrepOamCoordsRet *info, uint8 a) {  // 86dc
 
 // Randomizer: draws a standing item sprite with the graphics of |item|
 // (the same tile slot and palettes as the "item get" animation).
+// All such items share that one tile slot, so only an item near the screen
+// may decode into it: room 0x11b holds both Cave 45 and Graveyard Ledge, and
+// the off-screen one used to overwrite the visible one's graphic.
 void SpriteDraw_RandoItem(int k, uint8 item) {
   if (item >= 0xb0)
     item = 0x34;
-  DecodeAnimatedSpriteTile_Rando(kReceiveItemGfx[item]);
   sprite_flags2[k] = (sprite_flags2[k] & ~0x1f) | 2;
   PrepOamCoordsRet info;
   if (Sprite_PrepOamCoordOrDoubleRet(k, &info))
     return;
+  DecodeAnimatedSpriteTile_Rando(kReceiveItemGfx[item]);
   OamEnt *oam = GetOamCurPtr();
   uint8 pal = kWishPond2_OamFlags[item];
   if (sign8(pal))
