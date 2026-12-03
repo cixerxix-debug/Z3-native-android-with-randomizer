@@ -3,6 +3,23 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
+## v1.6 (2026-12-03)
+
+### What changed for players
+- **Randomizer, Link sprites:** copy `.zspr` sprite files (the alttpr.com sprite format) into the app's `sprites` folder (`Android/data/com.cixerxix.z3randomizer/files/sprites/`). New randomizer files then get a Link Sprite page after the game mode page. It shows each sprite's name and author and a walking preview in green, blue and red mail. ◀▶ choose, L/R skip 10, B goes back. Each file keeps its own sprite, also on the file select screen. With an empty folder the page is skipped. No sprites come with the app.
+- **Randomizer, standing items:** an item lying on the floor could show another item's picture in its own colours. In the cave that holds both Cave 45 and the Graveyard Ledge item, Ten Arrows could look like a blue heart container. You always got the right item; now it also looks right.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `727bf18` | All randomizer standing items decode into the item tile slot (char 0x24, RAM 0xBD40). `SpriteDraw_RandoItem` decoded before the on-screen check, so an off-screen item in the same room (room 0x11b: Cave 45 and Graveyard Ledge) overwrote the visible one every frame. It now decodes only after `Sprite_PrepOamCoordOrDoubleRet` (more than 64 px off-screen returns early). Two different items on screen together would still share the slot. | `sprite.c` |
+| `f6a9bf0` | New `rando_sprite.c`. The folder path comes from `SDL_AndroidGetExternalStoragePath()` because the app's working directory is `/`. The scan reads only the first 512 bytes of each file (ZSPR header, UTF-16 name and author). Save 0x440 holds a 32-bit FNV-1a hash of the file name, 0 = default Link. `RandoSprite_Update` (each frame, before `ZeldaRunFrame`) applies the loaded save's sprite to `kLinkGraphics`, `kPalette_ArmorAndGloves` and `kGlovesColor`, and reloads the mail palette in modules >= 5. Mail colours a file lacks stay the default ones. The preview draws pose 5 (head 0x40, bodies 0x4c0/0x500/0x540). File select: Links use chars 0/2, 5/7 and 9/0xC, filled by `RandoSprite_FileSelectTiles` after `ZeldaRunFrame`, so after the NMI uploads (pose 0x116: head 0xc0, body 0x3d00). `Palette_LoadForFileSelect_Armor` takes each file's colours. | `rando_sprite.c/.h`, `rando_menu.c`, `select_file.c`, `load_gfx.c`, `main.c`, `rando.c/.h` |
+
+### Testing notes
+- The app's working directory on the device is `/`. A relative path fails without an error, so build every path from `SDL_AndroidGetExternalStoragePath()`.
+- Copy sprite files in through `/sdcard/Download` and `cp` on the device. Files pushed straight into `Android/data` with adb belong to root and the app may not be able to read them.
+- Item graphics can be checked off-device: port `DecodeItemGfxTo` to Python and feed it sprite sheets 0x5a-0x5d, decompressed from the US ROM at the SNES addresses in `kCompSpritePtrs` (`assets_extract.c`).
+
 ## v1.5 (2026-11-30)
 
 ### What changed for players

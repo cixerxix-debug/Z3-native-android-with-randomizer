@@ -33,6 +33,12 @@ as in the public snesrev/zelda3 repository.
 
 * After naming a new file, choose a game mode: **Randomizer**, **Original (US)**
   or **Original (JP 1.0)** (the unmodified game with the JP 1.0 glitches).
+* **Link sprites:** copy `.zspr` sprite files (the format alttpr.com offers)
+  into `Android/data/com.cixerxix.z3randomizer/files/sprites/`, using a file
+  manager on the device. New randomizer files then get a Link Sprite page after
+  the game mode page, with a walking preview of each sprite; ◀▶ choose, L/R
+  skip 10. Each file keeps its own sprite, also on the file select screen. With
+  no files in the folder the page is skipped. No sprites come with the app.
 * **Map screen:** in randomizer files the map button opens a map that tracks
   items, framed like the game's own menus. L and R switch tabs: Light World,
   Dark World and Dungeons; the tab names along the top show what L and R lead
