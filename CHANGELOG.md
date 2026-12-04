@@ -3,6 +3,22 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
+## Unreleased
+
+### What changed for players
+- **Randomizer, dialogue:** randomizer saves use the alttpr.com text. Item pickups, Zelda's escort chatter, shopkeepers' thank-yous and about 150 other messages no longer open a text box, and most NPCs say alttpr's short, silly lines. Each seed picks its own uncle, Blind, tavern man, Ganon and Triforce lines. Sahasrahla says which dungeon holds the green pendant, and the bomb shop says where crystals 5 and 6 are. Original-game saves keep the original text.
+- **Randomizer, pedestal and tablets:** reading the Master Sword pedestal or the Ether/Bombos tablet with the Book of Mudora tells you, in alttpr's words, what item is there.
+- **Hammer and bow:** fixed a bug where Link could get stuck in the hammer or bow animation in builds made with newer compilers. The released Android app was not affected.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `49ad96c` | `tools/gen_vt_text.py` turns alttpr-vt `Text.php` (`en()`, `removeUnwanted()`), `strings/*.txt` and the pedestal/tablet `getItemText()` switches into `rando_vt_text_data.c`. Text.php entry N = message N+1 for N < 10, N+3 after; entries past 396 are alttpr-only. It needs a dump of the US ROM's dialogue (zelda3-0.3 `text_compression.py`) to keep messages whose choice commands differ (pond of wishing; 2 with kana). `rando_vt_text.c` ports `Dialog::convertDialogCompressed` to the US format: alttpr's `0xFE xx` command bytes are the US command codes, `{NOTEXT}` = window type 4. The US font is variable width and the game draws choice arrows with its own cursor messages (1/2, 6-10, 11/12), so option lines are respaced (`    > Yes` / `       No`, menus `> X` / `   X`) and never get a key wait between them. Hooked in `Text_LoadCharacterBuffer` via `Rando_LoadDialogue` (hint tiles first). `VtGen_Texts` runs after `VtGen_Hints`, so old seeds keep items and hints. | `rando_vt_text.c/.h`, `rando_vt_text_data.c`, `messaging.c`, `rando.c/.h`, `rando_vt.h`, `rando_vt_gen.c`, `tools/gen_vt_text.py`, `tools/vt_text_test.c` |
+| `479d31c` | `kHammerAnimDelays` and `kBowDelays` were read at index 3, past their end. Clang 23 drops the end-of-animation branch after that read. Padded with a 4th entry. | `player.c` |
+
+### Testing notes
+- `tools/vt_text_test.c` prints every replaced message of a seed as the game decodes it. Build it with `-iquote app/jni/src/src`, not `-I`: the game's `features.h` hides glibc's. `vt_test`/`vt_check` now also need `rando_vt_text.c` and `rando_vt_text_data.c`.
+
 ## v1.6 (2026-12-03)
 
 ### What changed for players
