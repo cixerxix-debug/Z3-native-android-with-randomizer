@@ -2313,7 +2313,7 @@ out:
 }
 
 void LinkItem_Hammer() {  // 879f7b
-  static const uint8 kHammerAnimDelays[] = { 3, 3, 16 };
+  static const uint8 kHammerAnimDelays[] = { 3, 3, 16, 0 };  // 4th read on the last step
   if (link_item_in_hand & 0x10)
     return;
   if (!(button_mask_b_y & 0x40)) {
@@ -2351,7 +2351,7 @@ void LinkItem_Hammer() {  // 879f7b
 }
 
 void LinkItem_Bow() {  // 87a006
-  static const uint8 kBowDelays[] = { 3, 3, 8 };
+  static const uint8 kBowDelays[] = { 3, 3, 8, 0 };  // 4th read on the last step
 
   if (!(button_mask_b_y & 0x40)) {
     if (is_standing_in_doorway || !CheckYButtonPress())
