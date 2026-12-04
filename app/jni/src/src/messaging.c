@@ -2317,9 +2317,17 @@ void Text_LoadCharacterBuffer() {  // 8ec4e2
     return;
   }
   MemBlk dictionary = FindIndexInMemblk(g_zenv.dialogue_blk, 0);
-  MemBlk dialogue = FindIndexInMemblk(g_zenv.dialogue_blk, 1);
-  MemBlk text_str = FindIndexInMemblk(dialogue, dialogue_message_index);
-  const uint8 *src = text_str.ptr, *src_end = src + text_str.size, *src_org = src;
+  const uint8 *src, *src_end;
+  static uint8 rando_text[1024];
+  int rando_len = Rando_LoadDialogue(dialogue_message_index, rando_text, sizeof(rando_text));
+  if (rando_len) {
+    src = rando_text, src_end = src + rando_len;
+  } else {
+    MemBlk dialogue = FindIndexInMemblk(g_zenv.dialogue_blk, 1);
+    MemBlk text_str = FindIndexInMemblk(dialogue, dialogue_message_index);
+    src = text_str.ptr, src_end = src + text_str.size;
+  }
+  const uint8 *src_org = src;
   uint8 *dst = messaging_text_buffer;
   while (src < src_end) {
     uint8 c = *src++;

@@ -533,5 +533,6 @@ bool VtGen_Generate(int32_t seed, VtResult *out) {
   out->seed = seed;
   memcpy(out->loc_item, g_vt.loc_item, sizeof(out->loc_item));
   VtGen_Hints(out);
+  VtGen_Texts(out);  // last, so the hints use the same random numbers as before
   return true;
 }

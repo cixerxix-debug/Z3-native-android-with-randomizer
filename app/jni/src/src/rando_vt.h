@@ -67,7 +67,7 @@ typedef struct VtState {
 
 extern VtState g_vt;
 
-enum { kVtNumHintTiles = 15, kVtHintLen = 160 };
+enum { kVtNumHintTiles = 15, kVtHintLen = 160, kVtNumSeedTexts = 12, kVtSeedTextLen = 256 };
 
 typedef struct VtResult {
   int32_t seed;
@@ -76,11 +76,15 @@ typedef struct VtResult {
   int num_advancement;
   uint16_t hint_msg[kVtNumHintTiles];   // zelda3 dialogue index of each tile
   char hint_text[kVtNumHintTiles][kVtHintLen];
+  uint16_t seed_text_msg[kVtNumSeedTexts];  // alttpr per-seed NPC text
+  char seed_text[kVtNumSeedTexts][kVtSeedTextLen];
 } VtResult;
 
 // RNG of the generator (also used by the hint service).
 int VtRandInt(int min, int max);
 void VtGen_Hints(VtResult *r);
+void VtGen_Texts(VtResult *r);  // rando_vt_text.c, after the hints
+int VtText_ForMessage(const VtResult *r, int msg, uint8_t *out, int out_size);
 
 // Generates a placement. Returns false on failure (try another seed).
 bool VtGen_Generate(int32_t seed, VtResult *out);

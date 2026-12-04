@@ -162,6 +162,7 @@ void RandoWarp_Open(void);
 void RandoWarp_Update(uint16 joypad);
 void RandoWarp_Draw(uint8 *pixels, int pitch, int width, int height);
 bool Rando_LoadHintText(int msg, uint8 *dst);
+int Rando_LoadDialogue(int msg, uint8 *out, int out_size);
 // Randomizer-only dialogue (ids past the original game's messages).
 enum { kRandoMsg_PondNoBottle = 0x1f0 };
 

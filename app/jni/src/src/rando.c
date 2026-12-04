@@ -685,6 +685,14 @@ static int EncodeChar(const char *s, int *consumed, uint8 *dst) {
   return 0;
 }
 
+// alttpr.com's NPC text for randomizer saves (rando_vt_text.c). Returns the
+// length of the US-format message written to out, or 0 for the game's text.
+int Rando_LoadDialogue(int msg, uint8 *out, int out_size) {
+  if (!Rando_IsActive())
+    return 0;
+  return VtText_ForMessage(&g_result, msg, out, out_size);
+}
+
 // Fills the decoded text buffer for a hint message. Returns false if this
 // message has no hint.
 bool Rando_LoadHintText(int msg, uint8 *dst) {
