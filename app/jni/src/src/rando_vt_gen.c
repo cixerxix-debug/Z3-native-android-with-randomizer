@@ -1,4 +1,4 @@
-// Item placement for the alttpr.com Default preset. Port of
+// Item placement for the alttpr.com Default and Beginner presets. Port of
 // alttp_vt_randomizer: Randomizer::prepareWorld/fillPrizes/setMedallions/
 // setFountains and Filler\RandomAssumed (MIT licensed).
 #include "rando_vt.h"
@@ -6,6 +6,15 @@
 #include <string.h>
 
 VtState g_vt;
+const VtRegion *g_vt_regions = kVtRegionTables[kVtPreset_Default];
+const VtLocation *g_vt_locations = kVtLocationTables[kVtPreset_Default];
+
+void VtGen_SetPreset(int preset) {
+  if (preset < 0 || preset >= kVtNumPresets)
+    preset = kVtPreset_Default;
+  g_vt_regions = kVtRegionTables[preset];
+  g_vt_locations = kVtLocationTables[preset];
+}
 
 // ---------------------------------------------------------------------------
 // RNG (xoshiro128**, seeded with splitmix64). alttpr.com uses random_int(),
@@ -408,7 +417,10 @@ static void EmptyLocations(const List *in, List *out) {
 }
 
 // ---------------------------------------------------------------------------
-bool VtGen_Generate(int32_t seed, VtResult *out) {
+bool VtGen_Generate(int32_t seed, int preset, VtResult *out) {
+  // Beginner: basic item placement, Standard world, assured weapons, no hints.
+  const bool beginner = preset == kVtPreset_Beginner;
+  VtGen_SetPreset(preset);
   memset(&g_vt, 0, sizeof(g_vt));
   memset(g_precollected, 0, sizeof(g_precollected));
   g_vt.epoch = 1;
@@ -426,7 +438,12 @@ bool VtGen_Generate(int32_t seed, VtResult *out) {
   BuildPool(kAdvancement, sizeof(kAdvancement) / sizeof(kAdvancement[0]), &advancement);
   BuildPool(kNice, sizeof(kNice) / sizeof(kNice[0]), &nice);
   BuildPool(kJunk, sizeof(kJunk) / sizeof(kJunk[0]), &trash);
-  g_precollected[I_RescueZelda]++;  // mode.state != standard
+  // Randomizer::__construct: the starting hearts and capacities.
+  g_precollected[I_BossHeartContainer] += 3;
+  g_precollected[I_BombUpgrade10] += 1;
+  g_precollected[I_ArrowUpgrade10] += 3;
+  if (!beginner)
+    g_precollected[I_RescueZelda]++;  // mode.state != standard
 
   // setMedallions
   static const int16_t kMedallions[3] = {I_Ether, I_Bombos, I_Quake};
@@ -464,17 +481,37 @@ bool VtGen_Generate(int32_t seed, VtResult *out) {
     if (kVtItems[it].flags & IC_HEALTH) ListAdd(&health, it);
     else ListAdd(&trash, it);
   }
-  for (int i = 0; i < health.n; i++) ListAdd(&nice, health.a[i]);  // itemPlacement: advanced
-  for (int i = 0; i < armors.n; i++) ListAdd(&nice, armors.a[i]);
-  // mode.weapons: randomized
+  // itemPlacement: basic puts health and armor with the required items.
+  List *health_to = beginner ? &advancement : &nice;
+  for (int i = 0; i < health.n; i++) ListAdd(health_to, health.a[i]);
+  for (int i = 0; i < armors.n; i++) ListAdd(health_to, armors.a[i]);
+  // mode.weapons: randomized (Default) / assured (Beginner: Link starts with
+  // the uncle's sword and a 50 rupee item takes its place in the pool)
   if (swords.n) {
     ListPop(&swords);
-    ListAdd(&advancement, I_UncleSword);
+    if (beginner) {
+      g_precollected[I_UncleSword]++;
+      ListAdd(&trash, I_FiftyRupees);
+    } else {
+      ListAdd(&advancement, I_UncleSword);
+    }
   }
   if (swords.n) ListAdd(&advancement, ListPop(&swords));
+  // region.requireBetterSword (basic placement): the tempered sword is required too
+  if (beginner && swords.n) ListAdd(&advancement, ListPop(&swords));
   for (int i = 0; i < swords.n; i++) ListAdd(&nice, swords.a[i]);
   if (bottles.n) ListAdd(&advancement, ListPop(&bottles));
   for (int i = 0; i < bottles.n; i++) ListAdd(&nice, bottles.a[i]);
+  // region.forceSkullWoodsKey (basic placement)
+  if (beginner) {
+    for (int i = 0; i < dungeon.n; i++) {
+      if (dungeon.a[i] == I_KeyD3) {
+        ListRemoveAt(&dungeon, i);
+        SetItem(Loc("Skull Woods - Pinball Room"), I_KeyD3);
+        break;
+      }
+    }
+  }
   Shuffle(&advancement);
   Shuffle(&nice);
   Shuffle(&trash);
@@ -531,8 +568,12 @@ bool VtGen_Generate(int32_t seed, VtResult *out) {
     Fail();
 
   out->seed = seed;
+  out->preset = preset;
   memcpy(out->loc_item, g_vt.loc_item, sizeof(out->loc_item));
-  VtGen_Hints(out);
+  memset(out->hint_msg, 0, sizeof(out->hint_msg));
+  memset(out->hint_text, 0, sizeof(out->hint_text));
+  if (!beginner)  // spoil.Hints
+    VtGen_Hints(out);
   VtGen_Texts(out);  // last, so the hints use the same random numbers as before
   return true;
 }

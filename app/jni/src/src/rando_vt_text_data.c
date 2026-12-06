@@ -399,6 +399,7 @@ const uint16_t kVtMsg_end_triforce = 371;
 const uint16_t kVtMsg_mastersword_pedestal_translated = 183;
 const uint16_t kVtMsg_tablet_ether_book = 270;
 const uint16_t kVtMsg_tablet_bombos_book = 271;
+const uint16_t kVtMsg_sign_north_of_links_house = 59;
 
 const char *const kVtPool_uncle[] = {
   "We're out of\nWeetabix. To\nthe store!",

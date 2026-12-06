@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
   int ok = 0;
   clock_t t0 = clock();
   for (int s = s0; s < s0 + n; s++) {
-    if (VtGen_Generate(s, &r)) {
+    if (VtGen_Generate(s, kVtPreset_Default, &r)) {
       ok++;
       if (verbose)
         for (int l = 0; l < kVtNumLocations; l++)

@@ -1,5 +1,5 @@
-// Randomizer runtime (alttpr.com Default preset): per-save item tables and
-// the item receipt rules.
+// Randomizer runtime (alttpr.com Default and Beginner presets): per-save item
+// tables and the item receipt rules.
 #include "rando.h"
 #include "config.h"
 #include "rando_vt.h"
@@ -19,6 +19,7 @@
 static VtResult g_result;
 static bool g_result_valid;
 static int32 g_loaded_seed;
+static uint8 g_loaded_preset;
 static bool g_loaded;
 
 #define SAVE(off) (g_ram[0xF000 + (off)])
@@ -56,14 +57,26 @@ bool Rando_IsActive(void) {
   if (!SaveHasRando(save))
     return false;
   int32 seed = ReadSeed(save);
-  if (!g_loaded || seed != g_loaded_seed) {
+  uint8 preset = save[kRandoSave_Preset];
+  if (!g_loaded || seed != g_loaded_seed || preset != g_loaded_preset) {
     g_loaded = true;
     g_loaded_seed = seed;
-    g_result_valid = VtGen_Generate(seed, &g_result);
+    g_loaded_preset = preset;
+    g_result_valid = preset < kVtNumPresets && VtGen_Generate(seed, preset, &g_result);
     if (!g_result_valid)
-      fprintf(stderr, "Rando: failed to generate seed %d\n", seed);
+      fprintf(stderr, "Rando: failed to generate seed %d (preset %d)\n", seed, preset);
   }
   return g_result_valid;
+}
+
+bool Rando_IsStandard(void) {
+  return Rando_IsActive() && g_result.preset == kVtPreset_Beginner;
+}
+
+bool Rando_StoryPastMasterSword(void) {
+  if (Rando_IsActive() && sram_progress_indicator < 2)
+    return false;
+  return link_sword_type >= 2;
 }
 
 static int LocationItem(const char *name) {
@@ -565,9 +578,11 @@ const uint8 *Rando_RoomChestTable(const uint8 *table, int size, int *out_size) {
   return buf;
 }
 
-// Initial save contents for a new randomizer file (Open mode). |debug|
-// gives Link every item (dungeon prizes and keys still have to be found).
-void Rando_InitNewSave(uint8 *sram, int32 seed, bool debug) {
+// Initial save contents for a new randomizer file. Default preset: Open mode,
+// after the escape. Beginner: the original opening, with the uncle's sword
+// from the start (mode.weapons = assured). |debug| (Default only) gives Link
+// every item (dungeon prizes and keys still have to be found).
+void Rando_InitNewSave(uint8 *sram, int32 seed, int preset, bool debug) {
   sram[kRandoSave_Magic] = 'R';
   sram[kRandoSave_Magic + 1] = 'Z';
   sram[kRandoSave_Version] = kRandoSaveVersion;
@@ -575,6 +590,12 @@ void Rando_InitNewSave(uint8 *sram, int32 seed, bool debug) {
   sram[kRandoSave_Seed + 1] = seed >> 8;
   sram[kRandoSave_Seed + 2] = seed >> 16;
   sram[kRandoSave_Seed + 3] = seed >> 24;
+  sram[kRandoSave_Preset] = preset;
+  if (preset == kVtPreset_Beginner) {
+    sram[kRandoSave_Flags] = 0;
+    sram[0x359] = 1;  // fighter's sword
+    return;
+  }
   sram[kRandoSave_Flags] = debug ? kRandoFlag_Debug : 0;
   sram[0x280 + 0x1b] |= 0x20;  // castle gate open
   sram[0x3c5] = 2;             // progress: after the escape
@@ -846,6 +867,11 @@ static void BuildHave(int16 *have) {
   uint8 swap = SAVE(kRandoSave_InvSwap);
   int sword = link_sword_type == 0xff ? SAVE(kRandoSave_SmithSword) : link_sword_type;
   have[I_ProgressiveSword] = sword > 4 ? 4 : sword;
+  if (g_result.preset == kVtPreset_Beginner && sword > 0) {
+    // The first sword is the uncle's (precollected UncleSword).
+    have[I_UncleSword] = 1;
+    have[I_ProgressiveSword]--;
+  }
   have[I_ProgressiveShield] = link_shield_type;
   have[I_ProgressiveArmor] = link_armor;
   have[I_ProgressiveGlove] = link_item_gloves;
@@ -876,10 +902,10 @@ static void BuildHave(int16 *have) {
   have[I_QuarterMagic] = link_magic_consumption >= 2;
   for (int i = 0; i < 4; i++)
     have[I_Bottle] += link_bottle_info[i] != 0;
-  int hearts = link_health_capacity / 8 - 3;
-  have[I_BossHeartContainer] = hearts > 0 ? hearts : 0;
+  // All heart containers, including the three Link starts with (precollected).
+  have[I_BossHeartContainer] = link_health_capacity / 8;
   have[I_PieceOfHeart] = link_heart_pieces;
-  have[I_RescueZelda] = 1;
+  have[I_RescueZelda] = g_result.preset != kVtPreset_Beginner || sram_progress_indicator >= 2;
   have[I_DefeatAgahnim] = sram_progress_indicator >= 3;
   have[I_DefeatAgahnim2] = (save_ow_event_info[0x5b] & 0x20) != 0;
   static const struct { int16 item; uint8 crystal, bit; } kPrizes[10] = {

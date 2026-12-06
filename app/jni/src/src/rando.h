@@ -21,6 +21,7 @@ enum {
   kRandoSave_Seed = 0x4f4,         // int32 little endian
   kRandoSave_Flags = 0x4f9,
   kRandoSave_SmithSword = 0x4fa,   // sword level the smiths are holding
+  kRandoSave_Preset = 0x4fb,       // kVtPreset_* (0 = Default, also for older saves)
   kRandoSave_Checked = 0x420,      // 32 bytes: locations checked without a game flag
   kRandoSave_Sprite = 0x440,       // uint32: Link sprite file (rando_sprite.c), 0 = default
 };
@@ -146,7 +147,14 @@ void Rando_PatchRoomObjects(int room, uint8 *data, size_t max_len);
 const uint8 *Rando_RoomLayout(int room, const uint8 *data, size_t max_len);
 const uint8 *Rando_RoomChestTable(const uint8 *table, int size, int *out_size);
 enum { kRandoFlag_Debug = 1 };
-void Rando_InitNewSave(uint8 *sram, int32 seed, bool debug);
+void Rando_InitNewSave(uint8 *sram, int32 seed, int preset, bool debug);
+// Beginner preset: Standard world (the original opening: rain, uncle, escape).
+bool Rando_IsStandard(void);
+// The original game takes "sword level >= 2" to mean the story is past the
+// Master Sword (Zelda gone from her cell and the sanctuary, the priest dying).
+// In the randomizer the uncle can hand over a progressive sword, so during
+// the escape this is false whatever sword Link has.
+bool Rando_StoryPastMasterSword(void);
 bool Rando_IsDebug(void);
 // "Original (JP 1.0)" saves: the unmodified game marked with 'J','P' at
 // kRandoSave_Magic. They and randomizer saves get the JP 1.0 glitches.

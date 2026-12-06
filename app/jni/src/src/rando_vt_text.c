@@ -368,6 +368,10 @@ void VtGen_Texts(VtResult *r) {
               ItemText(r, "Master Sword Pedestal", true));
   SetSeedText(r, slot++, kVtMsg_tablet_ether_book, ItemText(r, "Ether Tablet", false));
   SetSeedText(r, slot++, kVtMsg_tablet_bombos_book, ItemText(r, "Bombos Tablet", false));
+  // HintService::applyHints with spoil.Hints off (Beginner) replaces the sign
+  // that says the telepathic tiles can have hints.
+  if (r->preset == kVtPreset_Beginner)
+    SetSeedText(r, slot++, kVtMsg_sign_north_of_links_house, "Randomizer v31\n\n>    -veetorp");
   while (slot < kVtNumSeedTexts)
     r->seed_text_msg[slot++] = 0xffff;
 }

@@ -18,7 +18,11 @@
 #endif
 
 // Debug last: it's left out when [Randomizer] DebugMode = 0.
-enum { kMode_OriginalUS, kMode_OriginalJP, kMode_Rando, kMode_RandoDebug, kMode_Count };
+enum { kMode_OriginalUS, kMode_OriginalJP, kMode_Rando, kMode_RandoBeginner, kMode_RandoDebug, kMode_Count };
+
+static bool ModeIsRando(int mode) {
+  return mode == kMode_Rando || mode == kMode_RandoBeginner || mode == kMode_RandoDebug;
+}
 
 enum {
   kRow_Mode,
@@ -93,9 +97,16 @@ static void WriteSpoilerLog(int32 seed, const VtResult *r) {
   FILE *f = fopen(path, "w");
   if (!f)
     return;
-  fprintf(f, "ALttP Randomizer (alttpr.com Default preset) for zelda3 - seed R%07d\n", seed);
-  fprintf(f, "Open world, no glitches, advanced item placement, standard dungeon items,\n");
-  fprintf(f, "randomized weapons, normal item pool, 7 crystals for Ganon's Tower and Ganon.\n");
+  if (r->preset == kVtPreset_Beginner) {
+    fprintf(f, "ALttP Randomizer (alttpr.com Beginner preset) for zelda3 - seed R%07d\n", seed);
+    fprintf(f, "Standard world, no glitches, basic item placement, 100%% locations, standard\n");
+    fprintf(f, "dungeon items, assured weapons, normal item pool, 7 crystals for Ganon's Tower\n");
+    fprintf(f, "and Ganon, no hints.\n");
+  } else {
+    fprintf(f, "ALttP Randomizer (alttpr.com Default preset) for zelda3 - seed R%07d\n", seed);
+    fprintf(f, "Open world, no glitches, advanced item placement, standard dungeon items,\n");
+    fprintf(f, "randomized weapons, normal item pool, 7 crystals for Ganon's Tower and Ganon.\n");
+  }
   static const struct { uint16 msg; const char *name; } kTileNames[15] = {
     {0xb4, "Eastern Palace"}, {0xb5, "Tower of Hera (4F)"}, {0xb8, "Spectacle Rock Cave"},
     {0xb9, "Swamp Palace entrance"}, {0xba, "Thieves' Town (upstairs)"}, {0xbb, "Misery Mire"},
@@ -103,8 +114,9 @@ static void WriteSpoilerLog(int32 seed, const VtResult *r) {
     {0xc2, "Ice Palace (large room)"}, {0xc3, "Turtle Rock"}, {0xc4, "Ice Palace entrance"},
     {0xc5, "Ice Palace (stalfos knights)"}, {0xc6, "Tower of Hera entrance"}, {0x179, "Dark World south-east cave"},
   };
-  fprintf(f, "\nHint tiles\n----------\n");
-  for (int i = 0; i < kVtNumHintTiles; i++) {
+  if (r->preset != kVtPreset_Beginner)
+    fprintf(f, "\nHint tiles\n----------\n");
+  for (int i = 0; i < kVtNumHintTiles && r->preset != kVtPreset_Beginner; i++) {
     const char *name = "?";
     for (int j = 0; j < 15; j++)
       if (kTileNames[j].msg == r->hint_msg[i]) name = kTileNames[j].name;
@@ -151,10 +163,11 @@ static void Confirm(void) {
     g_menu.sprite = 0;
   }
   static VtResult result;
+  int preset = g_menu.mode == kMode_RandoBeginner ? kVtPreset_Beginner : kVtPreset_Default;
   int32 seed = RandomSeed();
   bool ok = false;
   for (int tries = 0; tries < 50 && !ok; tries++) {
-    ok = VtGen_Generate(seed, &result);
+    ok = VtGen_Generate(seed, preset, &result);
     if (!ok)
       seed = RandomSeed();
   }
@@ -162,7 +175,7 @@ static void Confirm(void) {
     snprintf(g_menu.status, sizeof(g_menu.status), "Generation failed. Try again.");
     return;
   }
-  Rando_InitNewSave(sram, seed, g_menu.mode == kMode_RandoDebug && !g_config.rando_disable_debug);
+  Rando_InitNewSave(sram, seed, preset, g_menu.mode == kMode_RandoDebug && !g_config.rando_disable_debug);
   uint32 sprite_hash = g_menu.page == 1 ? RandoSprite_Hash(g_menu.sprite) : 0;
   for (int i = 0; i < 4; i++)
     sram[kRandoSave_Sprite + i] = sprite_hash >> (i * 8);
@@ -364,7 +377,8 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   Rd_DrawGameDivider(&c, 24, 42, 208);
 
   // Game mode selector
-  static const char *const kModes[kMode_Count] = {"Original (US)", "Original (JP 1.0)", "Randomizer", "Randomizer (debug)"};
+  static const char *const kModes[kMode_Count] = {"Original (US)", "Original (JP 1.0)", "Randomizer",
+                                                  "Randomizer (Beginner)", "Randomizer (debug)"};
   bool sel = g_menu.row == kRow_Mode;
   uint32 fill = sel ? kGF_Gold : kGF_White;
   Rd_DrawGameTextCentered(&c, 52, "Game Mode", kGF_Grey, kGF_DimOutline);
@@ -383,6 +397,7 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
     {"", "The unmodified game.", ""},
     {"The unmodified game with JP 1.0", "glitches: item dash, spinspeed,", "fake flippers, block erase."},
     {"alttpr.com default settings.", "Open world, random weapons,", "7 crystals for GT and Ganon."},
+    {"alttpr.com beginner settings.", "Classic start, sword from the", "start, every item reachable."},
     {"Randomizer with all items,", "invincible. Press L and R in", "game for the dungeon warp menu."},
   };
   for (int i = 0; i < 3; i++)
@@ -391,7 +406,7 @@ void RandoMenu_Draw(uint8 *pixels, int pitch, int width, int height) {
   // Start button: a small text box of its own
   sel = g_menu.row == kRow_Start;
   Rd_DrawGameBox(&c, 80, 144, 96, 24);
-  bool has_sprite_page = g_menu.sprite_count > 0 && (g_menu.mode == kMode_Rando || g_menu.mode == kMode_RandoDebug);
+  bool has_sprite_page = g_menu.sprite_count > 0 && ModeIsRando(g_menu.mode);
   Rd_DrawGameTextCentered(&c, 148, has_sprite_page ? "Next" : "Start Game", sel ? kGF_Gold : kGF_White, kGF_Navy);
   if (sel)
     Rd_DrawGameText(&c, 66, 148, ">", kGF_Gold, kGF_Black);

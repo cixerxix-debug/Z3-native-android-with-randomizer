@@ -1,5 +1,7 @@
 // Item placement for the alttpr.com "Default" preset (Open world, no glitches,
-// advanced item placement, standard dungeon items, items accessibility).
+// advanced item placement, standard dungeon items, items accessibility) and the
+// "Beginner" preset (Standard world, basic placement, locations accessibility,
+// assured weapons, no hints).
 // The logic tables are generated from sporchia/alttp_vt_randomizer (MIT) by
 // tools/gen_vt_logic.py; the fill algorithm is ported from Randomizer.php and
 // Filler/RandomAssumed.php.
@@ -52,8 +54,14 @@ typedef struct VtLocation {
 } VtLocation;
 
 extern const VtItemInfo kVtItems[I_COUNT];
-extern const VtRegion kVtRegions[kVtNumRegions];
-extern const VtLocation kVtLocations[kVtNumLocations];
+// Per preset (kVtPreset_*): the same regions and locations, each with the
+// preset's rules. kVtRegions/kVtLocations are those of the current preset.
+extern const VtRegion kVtRegionTables[kVtNumPresets][kVtNumRegions];
+extern const VtLocation kVtLocationTables[kVtNumPresets][kVtNumLocations];
+extern const VtRegion *g_vt_regions;
+extern const VtLocation *g_vt_locations;
+#define kVtRegions g_vt_regions
+#define kVtLocations g_vt_locations
 
 // Generator state, used by the generated logic through the helpers below.
 typedef struct VtState {
@@ -71,6 +79,7 @@ enum { kVtNumHintTiles = 15, kVtHintLen = 160, kVtNumSeedTexts = 12, kVtSeedText
 
 typedef struct VtResult {
   int32_t seed;
+  int preset;
   int16_t loc_item[kVtNumLocations];  // logical item per location (I_*)
   int16_t advancement[96];            // shuffled advancement items (for hints)
   int num_advancement;
@@ -86,8 +95,11 @@ void VtGen_Hints(VtResult *r);
 void VtGen_Texts(VtResult *r);  // rando_vt_text.c, after the hints
 int VtText_ForMessage(const VtResult *r, int msg, uint8_t *out, int out_size);
 
-// Generates a placement. Returns false on failure (try another seed).
-bool VtGen_Generate(int32_t seed, VtResult *out);
+// Selects the rules used by VtLocCanAccess (tracker) and the generator.
+void VtGen_SetPreset(int preset);
+// Generates a placement for a preset (kVtPreset_*), which it also selects.
+// Returns false on failure (try another seed).
+bool VtGen_Generate(int32_t seed, int preset, VtResult *out);
 int VtGen_FindLocation(const char *name);
 bool VtLocCanAccess(int l);
 static inline int VtItemByte(int item) {

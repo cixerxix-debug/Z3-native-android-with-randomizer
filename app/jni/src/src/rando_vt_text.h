@@ -22,7 +22,7 @@ extern const VtDialogue kVtDialogue[kVtNumDialogue];
 extern const uint16_t kVtMsg_uncle_leaving_text, kVtMsg_sahasrahla_bring_courage,
     kVtMsg_bomb_shop, kVtMsg_blind_by_the_light, kVtMsg_kakariko_tavern_fisherman,
     kVtMsg_ganon_fall_in, kVtMsg_end_triforce, kVtMsg_mastersword_pedestal_translated,
-    kVtMsg_tablet_ether_book, kVtMsg_tablet_bombos_book;
+    kVtMsg_tablet_ether_book, kVtMsg_tablet_bombos_book, kVtMsg_sign_north_of_links_house;
 
 // What the pedestal / the Ether and Bombos tablets say about their item.
 typedef struct VtItemText {

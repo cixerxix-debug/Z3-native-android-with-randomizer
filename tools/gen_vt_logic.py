@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Translate the alttpr.com (sporchia/alttp_vt_randomizer) item logic for the
-"Open" world into C for zelda3.
+"""Translate the alttpr.com (sporchia/alttp_vt_randomizer) item logic into C
+for zelda3, for two presets: Default (Open world) and Beginner (Standard world).
 
 The logic is written as PHP closures. This parses the PHP subset used by the
-region/boss files, folds the configuration of the alttpr.com *Default* preset
-into constants, and emits C. Anything it does not understand is an error, so
-the generated C either matches the PHP or the build of the generator fails.
+region/boss files, folds the configuration of each alttpr.com preset into
+constants, and emits C. Anything it does not understand is an error, so the
+generated C either matches the PHP or the build of the generator fails.
+
+Both worlds have the same regions and locations in the same order (only the
+Escape region class differs), so the location table is shared and each preset
+gets its own table of rule functions.
 
 usage: gen_vt_logic.py <alttp_vt_randomizer/app> <out.c> <out.h>
 """
@@ -16,7 +20,7 @@ import sys
 APP, OUT_C, OUT_H = sys.argv[1], sys.argv[2], sys.argv[3]
 
 # alttpr.com "Default" preset (config/alttp.php presets.default), as seen by World.
-CONFIG = {
+CONFIG_DEFAULT = {
     'logic': 'NoGlitches',
     'difficulty': 'normal',
     'goal': 'ganon',
@@ -35,6 +39,27 @@ CONFIG = {
     'canDungeonRevive': False,
     'item.Goal.Required': None,
 }
+
+# alttpr.com "Beginner" preset (presets.beginner): basic item placement, 100%
+# locations, Standard world, assured weapons. World::__construct turns basic
+# placement into requireBetterBow/requireBetterSword/forceSkullWoodsKey.
+CONFIG_BEGINNER = dict(CONFIG_DEFAULT, **{
+    'itemPlacement': 'basic',
+    'accessibility': 'locations',
+    'mode.state': 'standard',
+    'mode.weapons': 'assured',
+    'region.requireBetterBow': True,
+    'region.requireBetterSword': True,
+    'region.forceSkullWoodsKey': True,
+})
+
+# (name, world class file, config); the order is the kVtPreset_* order.
+PRESETS = [
+    ('Default', 'Open.php', CONFIG_DEFAULT),
+    ('Beginner', 'Standard.php', CONFIG_BEGINNER),
+]
+CONFIG = None
+PREFIX = ''
 
 # ----------------------------------------------------------------------------
 # Tokenizer
@@ -325,8 +350,6 @@ def item_const(name):
 
 
 # Regions --------------------------------------------------------------------
-open_src = read(os.path.join(APP, 'World/Open.php'))
-REGION_LIST = re.findall(r"'([^']+)' => new Region\\([\w\\]+)\(\$this\)", open_src)
 
 
 class Region:
@@ -340,6 +363,8 @@ class Loc:
 REGIONS = []
 LOCS = {}
 LOC_ORDER = []
+REGION_BY_KEY = {}
+
 
 
 def class_file(cls):
@@ -362,98 +387,104 @@ def eval_const(node, env=None):
     raise ValueError('cannot evaluate %r' % (node,))
 
 
-for key, cls in REGION_LIST:
-    r = Region()
-    r.key, r.cls, r.idx = key, cls, len(REGIONS)
-    path = class_file(cls)
-    src = read(path)
-    parent_src = None
-    pm = re.search(r'class \w+ extends Region\\([\w\\]+)', src)
-    if pm:
-        parent_src = read(class_file(pm.group(1)))
-    csrc = src if 'function __construct' in src else parent_src
-    r.region_items = []
-    m = re.search(r'protected \$region_items = \[(.*?)\];', csrc, re.S)
-    if m:
-        r.region_items = re.findall(r"'(\w+)'", m.group(1))
-    m = re.search(r"protected \$name = '([^']+)'", csrc)
-    r.name = m.group(1) if m else key
-    # Constructor: locations, boss, prize
-    ctor = find_method(csrc, '__construct')
-    r.bosses = {}
-    for bm in re.finditer(r'\$this->(boss\w*) = Boss::get\("([^"]+)"', ctor):
-        r.bosses[bm.group(1)] = bm.group(2)
-    r.locs = []
-    body_toks = tokenize(ctor)
-    # Find "new Location\X(name, [addr...], ...)" with optional surrounding if(config)
-    p = Parser(body_toks)
-    p.expect('{')
-    stmts = []
-    while not p.accept('}'):
-        stmts.append(p.statement())
+def load_world(world_file):
+    """Parses the regions of World/<world_file> and their locations."""
+    global REGIONS, LOCS, LOC_ORDER, REGION_BY_KEY
+    REGIONS, LOCS, LOC_ORDER = [], {}, []
+    world_src = read(os.path.join(APP, 'World', world_file))
+    region_list = re.findall(r"'([^']+)' => new Region\\([\w\\]+)\(\$this\)", world_src)
+    for key, cls in region_list:
+        r = Region()
+        r.key, r.cls, r.idx = key, cls, len(REGIONS)
+        path = class_file(cls)
+        src = read(path)
+        parent_src = None
+        pm = re.search(r'class \w+ extends Region\\([\w\\]+)', src)
+        if pm:
+            parent_src = read(class_file(pm.group(1)))
+        csrc = src if 'function __construct' in src else parent_src
+        r.region_items = []
+        m = re.search(r'protected \$region_items = \[(.*?)\];', csrc, re.S)
+        if m:
+            r.region_items = re.findall(r"'(\w+)'", m.group(1))
+        m = re.search(r"protected \$name = '([^']+)'", csrc)
+        r.name = m.group(1) if m else key
+        # Constructor: locations, boss, prize
+        ctor = find_method(csrc, '__construct')
+        r.bosses = {}
+        for bm in re.finditer(r'\$this->(boss\w*) = Boss::get\("([^"]+)"', ctor):
+            r.bosses[bm.group(1)] = bm.group(2)
+        r.locs = []
+        body_toks = tokenize(ctor)
+        # Find "new Location\X(name, [addr...], ...)" with optional surrounding if(config)
+        p = Parser(body_toks)
+        p.expect('{')
+        stmts = []
+        while not p.accept('}'):
+            stmts.append(p.statement())
 
-    def collect_news(node, out):
-        if isinstance(node, tuple):
-            if node[0] == 'new' and node[1].startswith('Location\\') or node[0] == 'new' and node[1] == 'Medallion':
-                out.append(node)
-                return
-            for x in node[1:]:
-                collect_news(x, out)
-        elif isinstance(node, list):
-            for x in node:
-                collect_news(x, out)
+        def collect_news(node, out):
+            if isinstance(node, tuple):
+                if node[0] == 'new' and node[1].startswith('Location\\') or node[0] == 'new' and node[1] == 'Medallion':
+                    out.append(node)
+                    return
+                for x in node[1:]:
+                    collect_news(x, out)
+            elif isinstance(node, list):
+                for x in node:
+                    collect_news(x, out)
 
-    def walk_ctor(stmts):
-        for s in stmts:
-            if s[0] == 'if':
-                walk_ctor(s[2] if eval_const(s[1]) else s[3])
-                continue
-            news = []
-            collect_news(s, news)
-            for n in news:
-                l = Loc()
-                l.type = n[1].replace('Location\\', '')
-                l.name = n[2][0][1]
-                addrs = n[2][1][1]
-                l.address = 0
-                for a in addrs:
-                    try:
-                        v = eval_const(a)
-                    except ValueError:
-                        continue
-                    if isinstance(v, int) and not isinstance(v, bool):
-                        l.address = v
-                        break
-                l.region = r
-                l.req = l.fill = l.always = None
-                l.init_item = None
-                r.locs.append(l)
-            # prize / fixed items set in constructor
-            if s[0] == 'expr' and s[1][0] == 'call' and s[1][2] == 'setItem':
-                tgt = s[1][1]
-                it = s[1][3][0]
-                assert it[0] == 'static' and it[2] == 'get', it
-                name = it[3][0][1]
-                if tgt == ('prop', ('var', 'this'), 'prize_location'):
-                    r.prize_init = name
-                else:
-                    assert tgt[0] == 'index'
-                    r.fixed = getattr(r, 'fixed', []) + [(tgt[2][1], name)]
-            if s[0] == 'expr' and s[1][0] == 'assign' and s[1][1] == ('prop', ('var', 'this'), 'prize_location'):
-                r.prize_loc = s[1][2][2][1]
-    walk_ctor(stmts)
-    for l in r.locs:
-        LOCS[l.name] = l
-        LOC_ORDER.append(l)
-    for nm, it in getattr(r, 'fixed', []):
-        LOCS[nm].init_item = it
-    if hasattr(r, 'prize_init'):
-        LOCS[r.prize_loc].init_item = r.prize_init
-    r.src = src
-    r.parent_src = parent_src
-    REGIONS.append(r)
+        def walk_ctor(stmts):
+            for s in stmts:
+                if s[0] == 'if':
+                    walk_ctor(s[2] if eval_const(s[1]) else s[3])
+                    continue
+                news = []
+                collect_news(s, news)
+                for n in news:
+                    l = Loc()
+                    l.type = n[1].replace('Location\\', '')
+                    l.name = n[2][0][1]
+                    addrs = n[2][1][1]
+                    l.address = 0
+                    for a in addrs:
+                        try:
+                            v = eval_const(a)
+                        except ValueError:
+                            continue
+                        if isinstance(v, int) and not isinstance(v, bool):
+                            l.address = v
+                            break
+                    l.region = r
+                    l.req = l.fill = l.always = None
+                    l.init_item = None
+                    r.locs.append(l)
+                # prize / fixed items set in constructor
+                if s[0] == 'expr' and s[1][0] == 'call' and s[1][2] == 'setItem':
+                    tgt = s[1][1]
+                    it = s[1][3][0]
+                    assert it[0] == 'static' and it[2] == 'get', it
+                    name = it[3][0][1]
+                    if tgt == ('prop', ('var', 'this'), 'prize_location'):
+                        r.prize_init = name
+                    else:
+                        assert tgt[0] == 'index'
+                        r.fixed = getattr(r, 'fixed', []) + [(tgt[2][1], name)]
+                if s[0] == 'expr' and s[1][0] == 'assign' and s[1][1] == ('prop', ('var', 'this'), 'prize_location'):
+                    r.prize_loc = s[1][2][2][1]
+        walk_ctor(stmts)
+        for l in r.locs:
+            LOCS[l.name] = l
+            LOC_ORDER.append(l)
+        for nm, it in getattr(r, 'fixed', []):
+            LOCS[nm].init_item = it
+        if hasattr(r, 'prize_init'):
+            LOCS[r.prize_loc].init_item = r.prize_init
+        r.src = src
+        r.parent_src = parent_src
+        REGIONS.append(r)
 
-REGION_BY_KEY = {r.key: r for r in REGIONS}
+    REGION_BY_KEY = {r.key: r for r in REGIONS}
 
 # ----------------------------------------------------------------------------
 # Code generation
@@ -667,7 +698,7 @@ class Gen:
             if meth == 'canBeat':
                 if obj[0] == 'prop' and obj[1] == ('var', 'this'):
                     boss = self.region.bosses[obj[2]]
-                    return C('Boss_%s()' % re.sub(r'\W', '', boss))
+                    return C('%sBoss_%s()' % (PREFIX, re.sub(r'\W', '', boss)))
             raise ValueError('call %r' % (n,))
         raise ValueError('expr %r' % (n,))
 
@@ -738,11 +769,11 @@ def process_stmts(r, stmts):
         if s[0] == 'expr' and e[0] == 'assign':
             tgt = e[1]
             if tgt == ('prop', ('var', 'this'), 'can_enter'):
-                REGION_ENTER[r.idx] = emit_closure(r, e[2], 'req', 'Enter_%d' % r.idx)
+                REGION_ENTER[r.idx] = emit_closure(r, e[2], 'req', PREFIX + 'Enter_%d' % r.idx)
             elif tgt[0] == 'var':
-                LOCAL_CLOSURES[(r.idx, tgt[1])] = emit_closure(r, e[2], 'req', 'Local_%d_%s' % (r.idx, tgt[1]))
+                LOCAL_CLOSURES[(r.idx, tgt[1])] = emit_closure(r, e[2], 'req', PREFIX + 'Local_%d_%s' % (r.idx, tgt[1]))
             elif tgt == ('prop', ('var', 'this'), 'can_complete'):
-                REGION_COMPLETE[r.idx] = emit_closure(r, e[2], 'req', 'Complete_%d' % r.idx)
+                REGION_COMPLETE[r.idx] = emit_closure(r, e[2], 'req', PREFIX + 'Complete_%d' % r.idx)
             else:
                 raise ValueError('assign %r' % (tgt,))
             continue
@@ -767,37 +798,63 @@ def process_stmts(r, stmts):
                 l.req = 'COMPLETE:%d' % r.idx
                 continue
             kind = {'setRequirements': 'req', 'setFillRules': 'fill', 'setAlwaysAllow': 'always'}[meth]
-            fn = emit_closure(r, arg, kind, '%s_%d' % (kind.capitalize(), li))
+            fn = emit_closure(r, arg, kind, PREFIX + '%s_%d' % (kind.capitalize(), li))
             setattr(l, kind, fn)
 
 
-for r in REGIONS:
-    try:
-        process_initialize(r)
-    except Exception:
-        sys.stderr.write('while processing region %s (%s)\n' % (r.key, r.cls))
-        raise
+def process_world():
+    for r in REGIONS:
+        try:
+            process_initialize(r)
+        except Exception:
+            sys.stderr.write('while processing region %s (%s)\n' % (r.key, r.cls))
+            raise
 
-# Bosses
-boss_src = read(os.path.join(APP, 'Boss.php'))
-BOSSES = []
-for m in re.finditer(r'new static\("([^"]+)", "[^"]*", (function \(\$locations, \$items\)( use \(\$world\))? \{)', boss_src):
-    name = m.group(1)
-    start = m.start(2)
-    p = Parser(tokenize(boss_src[start:]))
-    clo = p.primary()
-    g = Gen(None, 'req')
-    # bosses refer to $world->config(...)
-    body = g.stmts(clo[2])
-    fn = 'Boss_%s' % re.sub(r'\W', '', name)
-    BOSSES.append(fn)
-    FUNCS.append('static bool %s(void) {\n%s\n  return false;\n}\n' % (fn, '\n'.join(body)))
+    # Bosses
+    boss_src = read(os.path.join(APP, 'Boss.php'))
+    bosses = []
+    for m in re.finditer(r'new static\("([^"]+)", "[^"]*", (function \(\$locations, \$items\)( use \(\$world\))? \{)', boss_src):
+        name = m.group(1)
+        start = m.start(2)
+        p = Parser(tokenize(boss_src[start:]))
+        clo = p.primary()
+        g = Gen(None, 'req')
+        # bosses refer to $world->config(...)
+        body = g.stmts(clo[2])
+        fn = PREFIX + 'Boss_%s' % re.sub(r'\W', '', name)
+        bosses.append(fn)
+        FUNCS.append('static bool %s(void) {\n%s\n  return false;\n}\n' % (fn, '\n'.join(body)))
+    return bosses
+
 
 # ----------------------------------------------------------------------------
 # Output
 def cstr(s):
     return '"%s"' % s.replace('\\', '\\\\').replace('"', '\\"')
 
+
+def loc_key(l):
+    return (l.name, l.address, l.region.idx, l.type, l.init_item)
+
+
+BUILT = []  # per preset: dict with regions, locs, region_enter, region_complete, bosses, funcs
+for pname, world_file, cfg in PRESETS:
+    CONFIG = cfg
+    PREFIX = pname[0] + '_'
+    FUNCS, REGION_ENTER, LOCAL_CLOSURES, REGION_COMPLETE = [], {}, {}, {}
+    load_world(world_file)
+    bosses = process_world()
+    BUILT.append(dict(name=pname, world=world_file, regions=REGIONS, locs=LOC_ORDER,
+                      enter=REGION_ENTER, complete=REGION_COMPLETE, bosses=bosses, funcs=FUNCS))
+
+# The location table is shared: every preset must have the same regions and locations.
+base = BUILT[0]
+for b in BUILT[1:]:
+    if [(r.key, r.region_items) for r in b['regions']] != [(r.key, r.region_items) for r in base['regions']]:
+        raise SystemExit('regions of %s differ from %s' % (b['name'], base['name']))
+    if [loc_key(l) for l in b['locs']] != [loc_key(l) for l in base['locs']]:
+        raise SystemExit('locations of %s differ from %s' % (b['name'], base['name']))
+REGIONS, LOC_ORDER = base['regions'], base['locs']
 
 LOC_TYPES = sorted(set(l.type for l in LOC_ORDER))
 
@@ -815,28 +872,34 @@ for t in LOC_TYPES:
     h.append('  LT_%s,' % t.replace('\\', '_'))
 h.append('};')
 h.append('enum { kVtNumLocations = %d, kVtNumRegions = %d };' % (len(LOC_ORDER), len(REGIONS)))
+h.append('enum {')
+for b in BUILT:
+    h.append('  kVtPreset_%s,  // World/%s' % (b['name'], b['world']))
+h.append('  kVtNumPresets,')
+h.append('};')
 open(OUT_H, 'w').write('\n'.join(h) + '\n')
 
 c = []
 c.append('// AUTO-GENERATED by tools/gen_vt_logic.py from alttp_vt_randomizer (MIT). Do not edit.')
-c.append('// World: Open, preset: Default (no glitches, advanced placement, items accessibility).')
+c.append('// Presets: Default (Open world, advanced placement, items accessibility) and')
+c.append('// Beginner (Standard world, basic placement, locations accessibility); no glitches.')
 c.append('#include "rando_vt.h"')
 c.append('')
 c.append('const VtItemInfo kVtItems[I_COUNT] = {')
 for n, cls, b in ITEMS:
     flags = []
-    base = cls.split('\\')[0]
-    if base in ('Key',): flags.append('IC_KEY')
-    if base in ('BigKey',): flags.append('IC_BIGKEY')
-    if base in ('Map',): flags.append('IC_MAP')
-    if base in ('Compass',): flags.append('IC_COMPASS')
-    if base in ('Sword',): flags.append('IC_SWORD')
-    if base in ('Bottle',): flags.append('IC_BOTTLE')
-    if base in ('Crystal',): flags.append('IC_CRYSTAL')
-    if base in ('Pendant',): flags.append('IC_PENDANT')
-    if base in ('Medallion',): flags.append('IC_MEDALLION')
-    if base in ('Event',): flags.append('IC_EVENT')
-    if base in ('Armor',): flags.append('IC_ARMOR')
+    base_cls = cls.split('\\')[0]
+    if base_cls in ('Key',): flags.append('IC_KEY')
+    if base_cls in ('BigKey',): flags.append('IC_BIGKEY')
+    if base_cls in ('Map',): flags.append('IC_MAP')
+    if base_cls in ('Compass',): flags.append('IC_COMPASS')
+    if base_cls in ('Sword',): flags.append('IC_SWORD')
+    if base_cls in ('Bottle',): flags.append('IC_BOTTLE')
+    if base_cls in ('Crystal',): flags.append('IC_CRYSTAL')
+    if base_cls in ('Pendant',): flags.append('IC_PENDANT')
+    if base_cls in ('Medallion',): flags.append('IC_MEDALLION')
+    if base_cls in ('Event',): flags.append('IC_EVENT')
+    if base_cls in ('Armor',): flags.append('IC_ARMOR')
     if cls == 'Upgrade\\Health': flags.append('IC_HEALTH')
     q = int(round(HEALTH_POWER.get(n, 0) * 4))
     c.append('  {%s, %d, %s, %d},' % (cstr(n), b, ' | '.join(flags) or '0', q))
@@ -849,32 +912,43 @@ for i in range(len(LOC_ORDER)):
 c.append('')
 c.append('#include "rando_vt_logic_helpers.h"')
 c.append('')
-for fn in BOSSES:
-    c.append('static bool %s(void);' % fn)
-for r in REGIONS:
-    if r.idx in REGION_ENTER:
-        c.append('static bool %s(void);' % REGION_ENTER[r.idx])
-    if r.idx in REGION_COMPLETE:
-        c.append('static bool %s(void);' % REGION_COMPLETE[r.idx])
+for b in BUILT:
+    for fn in b['bosses']:
+        c.append('static bool %s(void);' % fn)
+    for r in REGIONS:
+        if r.idx in b['enter']:
+            c.append('static bool %s(void);' % b['enter'][r.idx])
+        if r.idx in b['complete']:
+            c.append('static bool %s(void);' % b['complete'][r.idx])
 c.append('')
-c += FUNCS
-c.append('const VtRegion kVtRegions[kVtNumRegions] = {')
-for r in REGIONS:
-    items = [it for it in r.region_items]
-    lst = ', '.join(item_const(x) for x in items) + (', ' if items else '') + 'I_NONE'
-    c.append('  {%s, %s, %s, {%s}},' % (cstr(r.key), REGION_ENTER.get(r.idx, 'NULL'),
-                                       REGION_COMPLETE.get(r.idx, 'NULL'), lst))
+nfuncs = 0
+for b in BUILT:
+    c.append('// ---- %s ----' % b['name'])
+    c += b['funcs']
+    nfuncs += len(b['funcs'])
+c.append('const VtRegion kVtRegionTables[kVtNumPresets][kVtNumRegions] = {')
+for b in BUILT:
+    c.append('  {  // %s' % b['name'])
+    for r in b['regions']:
+        lst = ', '.join(item_const(x) for x in r.region_items) + (', ' if r.region_items else '') + 'I_NONE'
+        c.append('    {%s, %s, %s, {%s}},' % (cstr(r.key), b['enter'].get(r.idx, 'NULL'),
+                                             b['complete'].get(r.idx, 'NULL'), lst))
+    c.append('  },')
 c.append('};')
 c.append('')
-c.append('const VtLocation kVtLocations[kVtNumLocations] = {')
-for i, l in enumerate(LOC_ORDER):
-    req = l.req
-    if req and req.startswith('COMPLETE:'):
-        req = REGION_COMPLETE[int(req.split(':')[1])]
-    c.append('  {%s, 0x%x, %d, LT_%s, %s, %s, %s, %s},' % (
-        cstr(l.name), l.address, l.region.idx, l.type.replace('\\', '_'),
-        req or 'NULL', l.fill or 'NULL', l.always or 'NULL',
-        item_const(l.init_item) if l.init_item else 'I_NONE'))
+c.append('const VtLocation kVtLocationTables[kVtNumPresets][kVtNumLocations] = {')
+for b in BUILT:
+    c.append('  {  // %s' % b['name'])
+    for l in b['locs']:
+        req = l.req
+        if req and req.startswith('COMPLETE:'):
+            req = b['complete'][int(req.split(':')[1])]
+        c.append('    {%s, 0x%x, %d, LT_%s, %s, %s, %s, %s},' % (
+            cstr(l.name), l.address, l.region.idx, l.type.replace('\\', '_'),
+            req or 'NULL', l.fill or 'NULL', l.always or 'NULL',
+            item_const(l.init_item) if l.init_item else 'I_NONE'))
+    c.append('  },')
 c.append('};')
 open(OUT_C, 'w').write('\n'.join(c) + '\n')
-print('items %d, regions %d, locations %d, functions %d' % (len(ITEMS), len(REGIONS), len(LOC_ORDER), len(FUNCS)))
+print('items %d, regions %d, locations %d, presets %d, functions %d' % (
+    len(ITEMS), len(REGIONS), len(LOC_ORDER), len(BUILT), nfuncs))

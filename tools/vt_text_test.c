@@ -18,7 +18,7 @@ static const int kLen[] = {1,1,1,1,2,2,2,2,1,1,1,1,1,1,1,1,2,2,2,2,1,1,1,1};
 
 int main(int argc, char **argv) {
   static VtResult r;
-  if (!VtGen_Generate(argc > 1 ? atoi(argv[1]) : 1, &r)) return 1;
+  if (!VtGen_Generate(argc > 1 ? atoi(argv[1]) : 1, kVtPreset_Default, &r)) return 1;
   for (int m = 0; m < kVtNumDialogue; m++) {
     uint8_t buf[1024];
     int n = VtText_ForMessage(&r, m, buf, sizeof(buf));

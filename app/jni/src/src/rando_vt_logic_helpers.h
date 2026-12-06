@@ -1,5 +1,5 @@
 // ItemCollection helpers from alttp_vt_randomizer (app/Support/ItemCollection.php)
-// for the Default preset. Included only by the generated rando_vt_logic.c.
+// for the Default and Beginner presets. Included only by the generated rando_vt_logic.c.
 #pragma once
 
 bool VtRegionCanEnter(int r);
@@ -108,6 +108,12 @@ static inline bool CanKillMostThings(int enemies) {
   return HasSword(1) || Has(I_CaneOfSomaria, 1) || (CanBombThings() && enemies < 6) ||
          (Has(I_CaneOfByrna, 1) && (enemies < 6 || CanExtendMagic(2.0))) || CanShootArrows(1) ||
          Has(I_Hammer, 1) || Has(I_FireRod, 1);
+}
+
+// Standard world escape (enemizer.enemyHealth = default).
+static inline bool CanKillEscapeThings(void) {
+  return Has(I_UncleSword, 1) || Has(I_CaneOfSomaria, 1) || Has(I_TenBombs, 1) || Has(I_CaneOfByrna, 1) ||
+         CanShootArrows(1) || Has(I_Hammer, 1) || Has(I_FireRod, 1);
 }
 
 static inline bool CanGetGoodBee(void) {

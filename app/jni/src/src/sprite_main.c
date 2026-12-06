@@ -1360,7 +1360,9 @@ void Sprite_EE_MovableMantle(int k) {
   Sprite_NullifyHookshotDrag();
   Sprite_RepelDash();
 
-  if (follower_indicator != 1 || !link_item_torch || link_is_running || sprite_G[k] == 0x90 || sign8(link_actual_vel_x - 24))
+  // Randomizer: the lamp may be anywhere, so (as in alttpr) Zelda alone is enough.
+  if (follower_indicator != 1 || !(link_item_torch || Rando_IsActive()) || link_is_running ||
+      sprite_G[k] == 0x90 || sign8(link_actual_vel_x - 24))
     return;
 
   which_starting_point = 4;
@@ -5791,11 +5793,16 @@ void Uncle_InPassage(int k) {  // 85df19
   case 1:  // GiveSwordAndShield
     item_receipt_method = 0;
     if (Rando_IsActive()) {
-      // Open mode: the uncle hands over a random item and the story continues.
+      // The uncle hands over a random item. Open mode: the story continues.
+      // Standard (Beginner): the escape starts as in the original game.
       Link_ReceiveItem(Rando_ItemAt(kRL_Uncle, 0), 0);
       sprite_ai_state[k]++;
       sprite_graphics[k] = 1;
       sram_progress_flags |= 1;
+      if (Rando_IsStandard()) {
+        which_starting_point = 3;
+        sram_progress_indicator = 1;
+      }
       break;
     }
     Link_ReceiveItem(0, 0);
@@ -11054,7 +11061,7 @@ void SpritePrep_UncleAndPriest_bounce(int k) {  // 86bfe5
     sprite_flags2[k] = sprite_flags2[k] & 0xf0 | 0x2;
     sprite_flags4[k] = 3;
     int j;
-    if (link_sword_type >= 2) {
+    if (Rando_StoryPastMasterSword()) {
       sprite_D[k] = 4;
       sprite_graphics[k] = 0;
       j = 0;
@@ -11313,7 +11320,7 @@ void Sprite_3A_MagicBat(int k) {  // 86c044
 }
 
 void SpritePrep_Zelda_bounce(int k) {  // 86c06c
-  if (link_sword_type >= 2) {
+  if (Rando_StoryPastMasterSword()) {
     sprite_state[k] = 0;
     return;
   }

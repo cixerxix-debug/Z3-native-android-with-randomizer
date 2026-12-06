@@ -208,3 +208,8 @@ enum {
   LT_Trade,
 };
 enum { kVtNumLocations = 236, kVtNumRegions = 26 };
+enum {
+  kVtPreset_Default,  // World/Open.php
+  kVtPreset_Beginner,  // World/Standard.php
+  kVtNumPresets,
+};

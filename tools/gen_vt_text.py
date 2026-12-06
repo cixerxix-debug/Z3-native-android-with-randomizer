@@ -143,7 +143,7 @@ if __name__ == '__main__' and '--align' in sys.argv:
 kSeedTexts = ['uncle_leaving_text', 'sahasrahla_bring_courage', 'bomb_shop',
               'blind_by_the_light', 'kakariko_tavern_fisherman', 'ganon_fall_in',
               'end_triforce', 'mastersword_pedestal_translated',
-              'tablet_ether_book', 'tablet_bombos_book']
+              'tablet_ether_book', 'tablet_bombos_book', 'sign_north_of_links_house']
 kPools = [('uncle', 'strings/uncle.txt'), ('tavern_man', 'strings/tavern_man.txt'),
           ('blind', 'strings/blind.txt'), ('ganon_1', 'strings/ganon_1.txt'),
           ('triforce', 'strings/triforce.txt')]
