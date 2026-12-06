@@ -3,7 +3,7 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
-## Unreleased
+## v1.7 (2026-12-06)
 
 ### What changed for players
 - **Randomizer, Beginner mode:** a new game mode, "Randomizer (Beginner)", with alttpr.com's Beginner settings. The game starts like the original (rain, your uncle, the castle escape), but Link already has his sword and the uncle hands over a random item. Every location can be reached, items are never hidden behind tricks like dark rooms without the lamp, and you'll need the Tempered Sword and silver arrows for Ganon. There are no hint tiles. Existing randomizer files stay as they are.

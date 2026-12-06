@@ -6,8 +6,10 @@ handhelds (developed on an Anbernic RG Rotate, arm64, Android 14).
 
 It follows the **alttpr.com "Default" preset**: open world, no glitches
 required, randomized weapons, normal item pool, standard dungeon items, 7
-crystals for Ganon's Tower and Ganon. The item placement logic is translated
-from the alttpr.com source (sporchia/alttp_vt_randomizer).
+crystals for Ganon's Tower and Ganon. The **"Beginner" preset** is offered too:
+the original opening (rain, uncle, castle escape) with a sword from the start,
+every location reachable, basic item placement and no hints. The item placement
+logic is translated from the alttpr.com source (sporchia/alttp_vt_randomizer).
 
 ## No game data included
 
@@ -31,8 +33,12 @@ as in the public snesrev/zelda3 repository.
 
 ## Playing
 
-* After naming a new file, choose a game mode: **Randomizer**, **Original (US)**
-  or **Original (JP 1.0)** (the unmodified game with the JP 1.0 glitches).
+* After naming a new file, choose a game mode: **Randomizer**, **Randomizer
+  (Beginner)**, **Original (US)** or **Original (JP 1.0)** (the unmodified game
+  with the JP 1.0 glitches). Beginner is the gentler randomizer: the game starts
+  like the original with your uncle and the castle escape, Link has his sword
+  from the start, every location can be reached without tricks, and you need
+  the Tempered Sword and silver arrows for Ganon. It has no hint tiles.
 * **Link sprites:** copy `.zspr` sprite files (the format alttpr.com offers)
   into `Android/data/com.cixerxix.z3randomizer/files/sprites/`, using a file
   manager on the device. New randomizer files then get a Link Sprite page after
@@ -87,13 +93,15 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ### Developer tools (`tools/`)
 
-* `gen_vt_logic.py`, `gen_vt_hints.py`: regenerate `rando_vt_logic.c`,
-  `rando_vt_ids.h` and `rando_vt_hints_data.c` from an alttp_vt_randomizer checkout.
+* `gen_vt_logic.py`, `gen_vt_hints.py`: regenerate `rando_vt_logic.c` (the rules
+  of both presets), `rando_vt_ids.h` and `rando_vt_hints_data.c` from an
+  alttp_vt_randomizer checkout.
 * `gen_assets_recipe.py`: regenerates `assets_recipe.h` (asset names, ROM
   offsets/sizes and sound-bank address ranges; no data) from the upstream zelda3
   `assets/` folder, a ROM and a reference `zelda3_assets.dat`.
 * `vt_test.c`, `vt_check.c`, `vt_hints_test.c`: generate many seeds and check that
-  they are beatable / print hints. Build them together with `app/jni/src/src/rando_vt*.c`.
+  they are beatable / print hints (`vt_check <seed> <count> 1` checks Beginner,
+  where every location must be reachable). Build them together with `app/jni/src/src/rando_vt*.c`.
 
 ## Feedback
 
