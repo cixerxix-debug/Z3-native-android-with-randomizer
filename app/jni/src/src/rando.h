@@ -143,6 +143,7 @@ uint8 Rando_CrystalBit(int palace, uint8 vanilla);
 uint8 Rando_BossFallingPrize(int palace, uint8 vanilla);
 bool Rando_MapPrizeCollected(bool crystal_list, uint8 vanilla_bit, bool vanilla);
 bool Rando_MedallionOpens(int area, uint8 medallion);
+void Rando_PatchBgSheet(uint8 *dst, int gfx, int len);
 void Rando_PatchRoomObjects(int room, uint8 *data, size_t max_len);
 const uint8 *Rando_RoomLayout(int room, const uint8 *data, size_t max_len);
 const uint8 *Rando_RoomChestTable(const uint8 *table, int size, int *out_size);

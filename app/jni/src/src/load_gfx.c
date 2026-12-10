@@ -1037,7 +1037,9 @@ int Decomp_spr(uint8 *dst, int gfx) {  // 80e772
 }
 
 int Decomp_bg(uint8 *dst, int gfx) {  // 80e78f
-  return Decompress(dst, kBgGfx(gfx).ptr);
+  int len = Decompress(dst, kBgGfx(gfx).ptr);
+  Rando_PatchBgSheet(dst, gfx, len);
+  return len;
 }
 
 int Decompress(uint8 *dst, const uint8 *src) {  // 80e79e
