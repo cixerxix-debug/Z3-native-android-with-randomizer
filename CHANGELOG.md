@@ -3,6 +3,16 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
+## Unreleased
+
+### What changed for players
+- **Randomizer, Misery Mire and Turtle Rock:** the symbol on the ground at each entrance now shows the medallion that opens it in your seed (Bombos, Ether or Quake), as on alttpr.com. Before, it always showed the original game's medallion, even when the seed needed a different one.
+
+### Technical details
+| Commit | Change | Files |
+|---|---|---|
+| `9922f4d` | `Decomp_bg` calls `Rando_PatchBgSheet`, which XORs a 48-byte delta into the two symbol tiles of bg sheet 50 (Mire, tiles 0x2c/0x3c, Ether in vanilla) or 96 (Turtle Rock, tiles 0x1e/0x1f, Quake in vanilla) when the seed's medallion differs. Deltas come from z3randomizer's `99ff1_*.gfx`/`a6fc4_*.gfx` (MIT). | `load_gfx.c`, `rando.c/.h` |
+
 ## v1.7 (2026-12-06)
 
 ### What changed for players
