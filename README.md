@@ -56,7 +56,7 @@ as in the public snesrev/zelda3 repository.
     it marks the entrance he used.
   * The Dungeons tab lists every dungeon with its prize, boss, items left,
     small keys and big key, and the medallion needed for Misery Mire and
-    Turtle Rock.
+    Turtle Rock. The symbol on the ground at those entrances shows it too.
   * The map button opens the map of the world you're in. In a dungeon it opens
     the game's dungeon map, which is then one more tab: L or R there switches
     to the other maps.

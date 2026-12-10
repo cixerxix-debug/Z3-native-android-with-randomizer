@@ -3,7 +3,7 @@
 Each version lists what players see first, then the technical details for picking work back up.
 Release builds are on the [Releases page](https://github.com/cixerxix-debug/Z3-native-android-with-randomizer/releases).
 
-## Unreleased
+## v1.8 (2026-12-09)
 
 ### What changed for players
 - **Randomizer, Misery Mire and Turtle Rock:** the symbol on the ground at each entrance now shows the medallion that opens it in your seed (Bombos, Ether or Quake), as on alttpr.com. Before, it always showed the original game's medallion, even when the seed needed a different one.
